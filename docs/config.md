@@ -57,7 +57,7 @@ v0.1.17 リリースでは設定名を、処理の種類が先頭に来る `repl
 - `tfstylus` は既存コードをできるだけ破壊しないよう動作します
 - 並び替えは一定の規則にしたがっているため、できるだけそのまま適用するのがいいでしょう
 - どうしても適用したくないルールがある場合に、機能をオフにする目的で設定ファイルを用意しています
-- 実験的機能で `replace_required_version` を指定したい場合にのみ使用するといいでしょう
+- 実験的機能で `replace_required_version` または `replace_provider_versions` を指定したい場合に使用できます
 
 ## 設定項目の並び順
 
@@ -171,6 +171,12 @@ rename_terraform_file = false
 rename_variables_file = false
 
 # --- 文字列の置換 ---
+# 指定した provider source address の既存 version を置換します。
+# replace_provider_versions = {
+#   "hashicorp/aws" = "~> 6.0"
+# }
+replace_provider_versions = {}
+
 # 既存の required_version を置換します。有効化する場合は false を制約文字列に変更してください。
 # replace_required_version = ">= 1.7.0"
 replace_required_version = false

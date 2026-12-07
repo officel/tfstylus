@@ -413,7 +413,7 @@ func transformOrderRequiredVersion(parsed *parsedFile, config Config) ([]byte, [
 
 func transformTerraformOrderWithChanges(parsed *parsedFile, config Config) ([]byte, []transformChange, []transformDiagnostic) {
 	candidate, changes, diagnostics := transformTerraformOrderOnlyWithChanges(parsed, config)
-	if config.ReplaceRequiredVersion == "" {
+	if config.ReplaceRequiredVersion == "" && len(config.ReplaceProviderVersions) == 0 {
 		return candidate, changes, diagnostics
 	}
 	root, ok := parsed.body.(*hclsyntax.Body)
@@ -424,28 +424,45 @@ func transformTerraformOrderWithChanges(parsed *parsedFile, config Config) ([]by
 	if parseDiagnostics.HasErrors() {
 		return bytes.Clone(parsed.source), nil, append(diagnostics, transformDiagnostic{Subject: root.Range(), Reason: "replacement input failed HCL reparse"})
 	}
-	replaced, replacementChanges, replacementDiagnostics := transformRequiredVersionReplacement(ordered, config.ReplaceRequiredVersion)
 	orderedRoot := ordered.body.(*hclsyntax.Body)
-	positions := make(map[int]hcl.Range)
-	for index, block := range orderedRoot.Blocks {
-		if block.Type != "terraform" {
-			continue
+	if config.ReplaceRequiredVersion != "" {
+		replaced, replacementChanges, replacementDiagnostics := transformRequiredVersionReplacement(ordered, config.ReplaceRequiredVersion)
+		positions := make(map[int]hcl.Range)
+		for index, block := range orderedRoot.Blocks {
+			if block.Type != "terraform" {
+				continue
+			}
+			attribute := block.Body.Attributes["required_version"]
+			originalAttribute := root.Blocks[index].Body.Attributes["required_version"]
+			if attribute != nil && originalAttribute != nil {
+				positions[attribute.Expr.Range().Start.Byte] = originalAttribute.Expr.Range()
+			}
 		}
-		attribute := block.Body.Attributes["required_version"]
-		originalAttribute := root.Blocks[index].Body.Attributes["required_version"]
-		if attribute != nil && originalAttribute != nil {
-			positions[attribute.Expr.Range().Start.Byte] = originalAttribute.Expr.Range()
+		for index := range replacementChanges {
+			replacementChanges[index].Subject = positions[replacementChanges[index].Subject.Start.Byte]
 		}
-	}
-	for index := range replacementChanges {
-		replacementChanges[index].Subject = positions[replacementChanges[index].Subject.Start.Byte]
-	}
-	for index := range replacementDiagnostics {
-		if position, ok := positions[replacementDiagnostics[index].Subject.Start.Byte]; ok {
-			replacementDiagnostics[index].Subject = position
+		for index := range replacementDiagnostics {
+			if position, ok := positions[replacementDiagnostics[index].Subject.Start.Byte]; ok {
+				replacementDiagnostics[index].Subject = position
+			}
 		}
+		candidate = replaced
+		changes = append(changes, replacementChanges...)
+		diagnostics = append(diagnostics, replacementDiagnostics...)
 	}
-	return replaced, append(changes, replacementChanges...), append(diagnostics, replacementDiagnostics...)
+	if len(config.ReplaceProviderVersions) > 0 {
+		providerInput, providerParseDiagnostics := parseHCLSource(root.Range().Filename, candidate)
+		if providerParseDiagnostics.HasErrors() {
+			return bytes.Clone(parsed.source), nil, append(diagnostics, transformDiagnostic{Subject: root.Range(), Reason: "provider version replacement input failed HCL reparse"})
+		}
+		providerRoot := providerInput.body.(*hclsyntax.Body)
+		replaced, replacementChanges, replacementDiagnostics := transformProviderVersionsReplacement(providerInput, config.ReplaceProviderVersions)
+		mapProviderVersionPositions(root, providerRoot, replacementChanges, replacementDiagnostics)
+		candidate = replaced
+		changes = append(changes, replacementChanges...)
+		diagnostics = append(diagnostics, replacementDiagnostics...)
+	}
+	return candidate, changes, diagnostics
 }
 
 func transformTerraformOrderOnlyWithChanges(parsed *parsedFile, config Config) ([]byte, []transformChange, []transformDiagnostic) {

@@ -115,6 +115,31 @@ terraform {
 	}
 }
 
+func TestCommentIgnoreFileDirectiveSupportsProviderVersionReplacement(t *testing.T) {
+	source := []byte(`# tfstylus-ignore-file: replace_provider_versions
+terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+`)
+
+	parsed, diagnostics := parseHCLSource("main.tf", source)
+	if diagnostics.HasErrors() {
+		t.Fatalf("parseHCLSource() diagnostics = %s, want none", diagnostics.Error())
+	}
+
+	candidate, changes, warnings := transformTerraformOrderWithChanges(parsed, Config{
+		ReplaceProviderVersions: map[string]string{"hashicorp/aws": "~> 6.0"},
+	})
+	if !bytes.Equal(candidate, source) || len(changes) != 0 || len(warnings) != 0 {
+		t.Fatalf("candidate =\n%s\nchanges = %v; warnings = %v; want provider version unchanged", candidate, changes, warnings)
+	}
+}
+
 func TestCommentIgnoreBlockDirectiveSupportsRequiredVersionReplacement(t *testing.T) {
 	source := []byte(`# tfstylus-ignore: replace_required_version
 terraform {

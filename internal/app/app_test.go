@@ -110,6 +110,123 @@ func TestReplaceRequiredVersionCLI(t *testing.T) {
 	}
 }
 
+func TestReplaceProviderVersionsCLI(t *testing.T) {
+	directory := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	writeConfig(t, filepath.Join(directory, ".tfstylus.hcl"), `rename_terraform_file = false
+replace_provider_versions = {
+  "hashicorp/aws" = "~> 6.0"
+  "hashicorp/random" = ">= 4.0, < 5.0"
+}
+`)
+	source := `terraform {
+  required_providers {
+    aws = {
+      version = "~> 5.0"
+      source = "hashicorp/aws"
+    }
+    random = {
+      version = "~> 3.0"
+      source = "hashicorp/random"
+    }
+    cloudflare = {
+      source = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
+  }
+}
+`
+	want := `terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    random = {
+      source = "hashicorp/random"
+      version = ">= 4.0, < 5.0"
+    }
+    cloudflare = {
+      source = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
+  }
+}
+`
+	filename := filepath.Join(directory, "versions.tf")
+	writeConfig(t, filename, source)
+
+	var output bytes.Buffer
+	err := Run([]string{"plan", "--chdir", directory}, &output)
+	var exitError interface{ ExitCode() int }
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 1 {
+		t.Fatalf("plan = %v; want exit 1, output = %s", err, output.String())
+	}
+	if strings.Count(output.String(), "terraform/replace-provider-version") != 2 {
+		t.Fatalf("plan output = %s; want two provider version replacements", output.String())
+	}
+	if got, err := os.ReadFile(filename); err != nil || string(got) != source {
+		t.Fatalf("plan changed input: got %q, err %v", got, err)
+	}
+
+	output.Reset()
+	if err := Run([]string{"apply", "--chdir", directory}, &output); err != nil || output.Len() != 0 {
+		t.Fatalf("apply = %v, output = %s", err, output.String())
+	}
+	if got, err := os.ReadFile(filename); err != nil || string(got) != want {
+		t.Fatalf("apply = %q, %v; want %q", got, err, want)
+	}
+	for _, command := range []string{"apply", "plan"} {
+		output.Reset()
+		if err := Run([]string{command, "--chdir", directory}, &output); err != nil || output.String() != cleanCommandOutput(command) {
+			t.Fatalf("second %s = %v, output = %s", command, err, output.String())
+		}
+	}
+}
+
+func TestReplaceProviderVersionsPreflight(t *testing.T) {
+	directory := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	writeConfig(t, filepath.Join(directory, ".tfstylus.hcl"), `rename_terraform_file = false
+replace_provider_versions = {"hashicorp/aws" = "~> 6.0"}
+`)
+	files := map[string]string{
+		"a-valid.tf": `terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+`,
+		"z-unsafe.tf": `terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = var.aws_version
+    }
+  }
+}
+`,
+	}
+	for name, content := range files {
+		writeConfig(t, filepath.Join(directory, name), content)
+	}
+
+	var output bytes.Buffer
+	err := Run([]string{"apply", "--chdir", directory}, &output)
+	var exitError interface{ ExitCode() int }
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 {
+		t.Fatalf("apply = %v; want exit 2, output = %s", err, output.String())
+	}
+	for name, content := range files {
+		if got, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(got) != content {
+			t.Fatalf("apply changed %s: got %q, err %v", name, got, err)
+		}
+	}
+}
+
 func TestReplaceRequiredVersionPreflight(t *testing.T) {
 	for _, test := range []struct{ name, config, unsafe string }{
 		{name: "reference", config: `replace_required_version = ">= 1.7.0"`, unsafe: `terraform { required_version = var.minimum }`},

@@ -14,29 +14,30 @@ import (
 )
 
 type Config struct {
-	OrderAction            bool
-	OrderBackend           bool
-	OrderCheck             bool
-	OrderCloud             bool
-	OrderCloudWorkspaces   bool
-	OrderData              bool
-	OrderEphemeral         bool
-	OrderImport            bool
-	OrderList              bool
-	OrderModule            bool
-	OrderMoved             bool
-	OrderOutput            bool
-	OrderProvider          bool
-	OrderRemoved           bool
-	OrderRequiredProviders bool
-	OrderRequiredVersion   bool
-	OrderResource          bool
-	OrderVariable          bool
-	RenameLocalsFile       bool
-	RenameOutputsFile      bool
-	RenameTerraformFile    bool
-	RenameVariablesFile    bool
-	ReplaceRequiredVersion string
+	OrderAction             bool
+	OrderBackend            bool
+	OrderCheck              bool
+	OrderCloud              bool
+	OrderCloudWorkspaces    bool
+	OrderData               bool
+	OrderEphemeral          bool
+	OrderImport             bool
+	OrderList               bool
+	OrderModule             bool
+	OrderMoved              bool
+	OrderOutput             bool
+	OrderProvider           bool
+	OrderRemoved            bool
+	OrderRequiredProviders  bool
+	OrderRequiredVersion    bool
+	OrderResource           bool
+	OrderVariable           bool
+	RenameLocalsFile        bool
+	RenameOutputsFile       bool
+	RenameTerraformFile     bool
+	RenameVariablesFile     bool
+	ReplaceProviderVersions map[string]string
+	ReplaceRequiredVersion  string
 }
 
 func configInDirectory(directory string) (string, bool, error) {
@@ -160,6 +161,7 @@ func loadConfig(path string) (Config, error) {
 			{Name: "rename_outputs_file"},
 			{Name: "rename_terraform_file"},
 			{Name: "rename_variables_file"},
+			{Name: "replace_provider_versions"},
 			{Name: "replace_required_version"},
 		},
 	})
@@ -388,6 +390,36 @@ func loadConfig(path string) (Config, error) {
 			return Config{}, fmt.Errorf("validate config %q: rename_variables_file must be a boolean literal", path)
 		}
 		config.RenameVariablesFile = value.True()
+	}
+	if attribute, exists := content.Attributes["replace_provider_versions"]; exists {
+		object, ok := attribute.Expr.(*hclsyntax.ObjectConsExpr)
+		if !ok {
+			return Config{}, fmt.Errorf("validate config %q: replace_provider_versions must be a map of source addresses to quoted version constraints", path)
+		}
+		config.ReplaceProviderVersions = make(map[string]string, len(object.Items))
+		for _, item := range object.Items {
+			sourceAddress, ok := staticObjectKey(item.KeyExpr)
+			if !ok || strings.TrimSpace(sourceAddress) != sourceAddress || sourceAddress == "" {
+				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions keys must be non-empty static source addresses", path)
+			}
+			if _, duplicate := config.ReplaceProviderVersions[sourceAddress]; duplicate {
+				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions contains duplicate source %q", path, sourceAddress)
+			}
+			constraint, ok := quotedStringLiteral(item.ValueExpr, source)
+			if !ok {
+				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions[%q] must be a quoted version constraint", path, sourceAddress)
+			}
+			if strings.TrimSpace(constraint) == "" {
+				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions[%q] must be a non-empty version constraint", path, sourceAddress)
+			}
+			if _, err := version.NewConstraint(constraint); err != nil {
+				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions[%q]: %w", path, sourceAddress, err)
+			}
+			config.ReplaceProviderVersions[sourceAddress] = constraint
+		}
+		if len(config.ReplaceProviderVersions) == 0 {
+			config.ReplaceProviderVersions = nil
+		}
 	}
 	if attribute, exists := content.Attributes["replace_required_version"]; exists {
 		if literal, ok := attribute.Expr.(*hclsyntax.LiteralValueExpr); ok && literal.Val.RawEquals(cty.False) {

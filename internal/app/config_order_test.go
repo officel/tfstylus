@@ -59,7 +59,7 @@ func TestInitSettingsAreAlphabetical(t *testing.T) {
 }
 
 func TestLoadConfigValidatesSettingsAlphabetically(t *testing.T) {
-	names := []string{"replace_required_version"}
+	names := []string{"replace_provider_versions", "replace_required_version"}
 	for _, rule := range configRuleRenames {
 		names = append(names, rule.name)
 	}
