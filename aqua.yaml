@@ -11,4 +11,4 @@ registries:
   - type: standard
     ref: v4.596.0  # renovate: depName=aquaproj/aqua-registry
 packages:
-  - name: hadolint/hadolint@v2.15.1
+  - name: hadolint/hadolint@v2.16.1
