@@ -184,13 +184,13 @@ replace_provider_versions = {
 }
 ```
 
-- 値は静的な HCL object/map constructor とし、キーは空白のない静的 source address、各値は静的な引用文字列の制約に限ります。空文字・不正な制約・重複 source・参照・補間・heredoc などは設定エラーです。
+- 値は静的な HCL object/map constructor とし、キーは空白のない静的 source address、各値は静的な引用文字列の制約に限ります。source address の照合と重複判定は大文字小文字を区別しません。空文字・不正な制約・case-insensitive に重複する source・参照・補間・heredoc などは設定エラーです。
 - 制約の構文は [Terraform の公式文法](https://developer.hashicorp.com/terraform/language/expressions/version-constraints)に従い、`github.com/hashicorp/go-version` で検証します。provider source の存在、リリースの実在、制約充足性は検証しません。
-- 対象は既存探索で選ばれた `.tf` 内の全トップレベル `terraform` block の `required_providers` にある object 形式の要求です。`source` の静的引用文字列が設定キーに完全一致した場合、その object の既存 `version` だけを置換します。同じ source を使う複数の provider 名にも同じ制約を適用します。`.tf.json` と `.tfquery.hcl` は対象外です。
+- 対象は既存探索で選ばれた `.tf` 内の全トップレベル `terraform` block の `required_providers` にある object 形式の要求です。`source` の静的引用文字列が設定キーと大文字小文字を区別せず一致した場合、その object の既存 `version` だけを置換します。同じ source を使う複数の provider 名にも同じ制約を適用します。`.tf.json` と `.tfquery.hcl` は対象外です。
 - 要求 object・`source`・`version` がない場合は何も追加しません。source が設定にない要求や従来の文字列形式は保持します。設定対象の source に対応する `version` が静的な引用文字列でない場合は保持して警告します。
 - source / version の重複キー、動的 object key、object でも従来の文字列形式でもない要求は、安全に対象を特定できないため保持して警告します。静的でない source は設定 source と照合できないため変更しません。
 - `order_required_providers` とは独立して置換できます。コメント ignore rule は `replace_provider_versions` です。
-- 指定した version 式だけを HCL の引用文字列として置換し、source、属性名、区切り、空白、コメントおよび他の byte は保持します。候補の再解析、設定値との一致、非対象 byte の保持を専用検証し、同じ設定での byte 単位の冪等性を確認します。
+- 指定した version 式だけを HCL の引用文字列として置換し、source の元表記、属性名、区切り、空白、コメントおよび他の byte は保持します。候補の再解析、設定値との一致、非対象 byte の保持を専用検証し、同じ設定での byte 単位の冪等性を確認します。
 - `plan` は元入力上の位置と `terraform/replace-provider-version` の rule 名で報告し、入力を変更しません。`apply` は同じ候補を事前検証してから既存の atomic 置換で書き込みます。
 
 ## ファイルの命名規則

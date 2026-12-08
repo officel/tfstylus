@@ -402,7 +402,14 @@ func loadConfig(path string) (Config, error) {
 			if !ok || strings.TrimSpace(sourceAddress) != sourceAddress || sourceAddress == "" {
 				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions keys must be non-empty static source addresses", path)
 			}
-			if _, duplicate := config.ReplaceProviderVersions[sourceAddress]; duplicate {
+			duplicate := false
+			for configuredSource := range config.ReplaceProviderVersions {
+				if strings.EqualFold(configuredSource, sourceAddress) {
+					duplicate = true
+					break
+				}
+			}
+			if duplicate {
 				return Config{}, fmt.Errorf("validate config %q: replace_provider_versions contains duplicate source %q", path, sourceAddress)
 			}
 			constraint, ok := quotedStringLiteral(item.ValueExpr, source)

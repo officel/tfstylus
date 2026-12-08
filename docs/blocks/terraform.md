@@ -54,7 +54,7 @@ replace_provider_versions = {
 }
 ```
 
-各 source に設定できる制約は1つです。source address は `required_providers` 内の静的な `source` 文字列と完全一致で照合します。同じ source を宣言する複数の provider 名には同じ制約を適用します。
+各 source に設定できる制約は1つです。照合では大文字小文字を区別しません。設定キーが異なる casing で Terraform の `source` に一致しても、source の元表記は保持し、version だけを置換します。同じ source を宣言する複数の provider 名には同じ制約を適用します。設定内で casing だけ異なる同一 source を重複指定すると設定エラーになります。
 対象の `version` がなければ追加せず、source が未指定または map にない要求も変更しません。置換対象の version が静的な引用文字列でない場合は保持して警告します。
 source / version の重複キー、動的 object key、object でも従来の文字列形式でもない要求も保持して警告します。source が静的な引用文字列でなければ照合できないため変更しません。
 制約には Terraform の version constraint 文法を使います。source の存在や制約の充足性は検証しません。

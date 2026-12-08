@@ -854,6 +854,7 @@ func TestLoadConfigReplaceProviderVersions(t *testing.T) {
 		{name: "non-string constraint", content: `replace_provider_versions = {"hashicorp/aws" = 6}`, wantErr: true},
 		{name: "empty source", content: `replace_provider_versions = {"" = "~> 6.0"}`, wantErr: true},
 		{name: "duplicate source", content: `replace_provider_versions = {"hashicorp/aws" = "~> 6.0", "hashicorp/aws" = "~> 5.0"}`, wantErr: true},
+		{name: "duplicate source ignoring case", content: `replace_provider_versions = {"hashicorp/aws" = "~> 6.0", "Hashicorp/AWS" = "~> 5.0"}`, wantErr: true},
 		{name: "empty constraint", content: `replace_provider_versions = {"hashicorp/aws" = ""}`, wantErr: true},
 		{name: "invalid constraint", content: `replace_provider_versions = {"hashicorp/aws" = "^6.0"}`, wantErr: true},
 		{name: "dynamic constraint", content: `replace_provider_versions = {"hashicorp/aws" = var.version}`, wantErr: true},
