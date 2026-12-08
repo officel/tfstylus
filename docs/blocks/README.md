@@ -41,7 +41,7 @@
 
 ### terraform ブロック
 
-`terraform` ブロックは共通順位の対象外です。`required_version`、`backend` / `cloud`、`required_providers`、`cloud` / `workspaces` の限定ルールと各設定の独立性は[terraform ブロックの文書](terraform.md)を参照してください。`replace_required_version` は例外的に既定 `false` で、明示設定した場合に限り既存の静的引用文字列を置換します。
+`terraform` ブロックは共通順位の対象外です。`required_version`、`backend` / `cloud`、`required_providers`、`cloud` / `workspaces` の限定ルールと各設定の独立性は[terraform ブロックの文書](terraform.md)を参照してください。`replace_required_version` と `replace_provider_versions` は既定で無効で、明示設定した場合に限り対象の既存制約文字列を置換します。
 
 ## ブロック別の詳細
 

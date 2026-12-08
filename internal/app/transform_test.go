@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -19,6 +20,152 @@ func TestReplaceRequiredVersion(t *testing.T) {
 	candidate, changes, warnings := transformTerraformOrderWithChanges(parsed, Config{ReplaceRequiredVersion: ">= 1.7.0, < 2.0.0"})
 	if len(warnings) != 0 || len(changes) != 1 || !bytes.Equal(candidate, want) {
 		t.Fatalf("candidate = %s, changes = %v, warnings = %v; want %s", candidate, changes, warnings, want)
+	}
+}
+
+func TestReplaceProviderVersions(t *testing.T) {
+	source := []byte(`terraform {
+  required_providers {
+    aws = {
+      version = "~> 5.0" # constraint
+      # source comment
+      source = "hashicorp/aws"
+    }
+    random = {
+      version = "~> 3.0"
+      source = "hashicorp/random"
+    }
+    aws_alias = {
+      source = "hashicorp/aws"
+      version = "~> 5.1"
+    }
+    cloudflare = {
+      source = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
+    legacy = "~> 1.0"
+    missing_version = {
+      source = "hashicorp/nomad"
+    }
+  }
+}
+`)
+	want := []byte(`terraform {
+  required_providers {
+    aws = {
+      version = "~> 6.0" # constraint
+      # source comment
+      source = "hashicorp/aws"
+    }
+    random = {
+      version = ">= 4.0, < 5.0"
+      source = "hashicorp/random"
+    }
+    aws_alias = {
+      source = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    cloudflare = {
+      source = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
+    legacy = "~> 1.0"
+    missing_version = {
+      source = "hashicorp/nomad"
+    }
+  }
+}
+`)
+	parsed, diagnostics := parseHCLSource("main.tf", source)
+	if diagnostics.HasErrors() {
+		t.Fatal(diagnostics.Error())
+	}
+	config := Config{ReplaceProviderVersions: map[string]string{
+		"hashicorp/aws":    "~> 6.0",
+		"hashicorp/random": ">= 4.0, < 5.0",
+		"hashicorp/nomad":  "~> 2.0",
+	}}
+	candidate, changes, warnings := transformTerraformOrderWithChanges(parsed, config)
+	if !bytes.Equal(candidate, want) || len(changes) != 3 || len(warnings) != 0 {
+		t.Fatalf("candidate =\n%s\nchanges = %v; warnings = %v; want:\n%s", candidate, changes, warnings, want)
+	}
+	replacementCount := 0
+	awsReplacementCount := 0
+	for _, change := range changes {
+		if change.Rule == "terraform/replace-provider-version" {
+			replacementCount++
+			if strings.Contains(change.Reason, "hashicorp/aws") {
+				awsReplacementCount++
+			}
+		}
+	}
+	if replacementCount != 3 || awsReplacementCount != 2 {
+		t.Fatalf("provider replacement counts = total %d, aws %d; want total 3 and two declarations for aws", replacementCount, awsReplacementCount)
+	}
+	secondParsed, diagnostics := parseHCLSource("main.tf", candidate)
+	if diagnostics.HasErrors() {
+		t.Fatal(diagnostics.Error())
+	}
+	second, secondChanges, secondWarnings := transformTerraformOrderWithChanges(secondParsed, config)
+	if !bytes.Equal(second, candidate) || len(secondChanges) != 0 || len(secondWarnings) != 0 {
+		t.Fatalf("replacement is not idempotent: %s; %v; %v", second, secondChanges, secondWarnings)
+	}
+}
+
+func TestReplaceProviderVersionsLeavesNonLiteralValuesUnchanged(t *testing.T) {
+	source := []byte(`terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = var.aws_version
+    }
+  }
+}
+`)
+	parsed, diagnostics := parseHCLSource("main.tf", source)
+	if diagnostics.HasErrors() {
+		t.Fatal(diagnostics.Error())
+	}
+	candidate, changes, warnings := transformTerraformOrderWithChanges(parsed, Config{
+		ReplaceProviderVersions: map[string]string{"hashicorp/aws": "~> 6.0"},
+	})
+	if !bytes.Equal(candidate, source) || len(changes) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0].Reason, "static quoted string") {
+		t.Fatalf("candidate = %s; changes = %v; warnings = %v; want unchanged source and one warning", candidate, changes, warnings)
+	}
+}
+
+func TestReplaceProviderVersionsReportsOriginalPositionAfterOrdering(t *testing.T) {
+	source := []byte(`terraform {
+  required_providers {
+    aws = {
+      version = "~> 5.0"
+      source = "hashicorp/aws"
+    }
+  }
+}
+`)
+	parsed, diagnostics := parseHCLSource("main.tf", source)
+	if diagnostics.HasErrors() {
+		t.Fatal(diagnostics.Error())
+	}
+	_, changes, warnings := transformTerraformOrderWithChanges(parsed, Config{
+		OrderRequiredProviders: true,
+		ReplaceProviderVersions: map[string]string{
+			"hashicorp/aws": "~> 6.0",
+		},
+	})
+	if len(warnings) != 0 || len(changes) != 2 {
+		t.Fatalf("changes = %v; warnings = %v; want order and replacement changes", changes, warnings)
+	}
+	var replacement *transformChange
+	for index := range changes {
+		if changes[index].Rule == "terraform/replace-provider-version" {
+			replacement = &changes[index]
+			break
+		}
+	}
+	if replacement == nil || replacement.Subject.Start.Byte != bytes.Index(source, []byte(`"~> 5.0"`)) {
+		t.Fatalf("replacement position = %v; want original version expression at byte %d", replacement, bytes.Index(source, []byte(`"~> 5.0"`)))
 	}
 }
 

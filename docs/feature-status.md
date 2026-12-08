@@ -11,7 +11,7 @@
 | Terraform 順序規則 | `required_version` と backend/cloud の配置、cloud / workspaces 内の対象属性、`required_providers` 各 provider オブジェクト内のキー、および各ブロックの明示された属性順 | [terraform](blocks/terraform.md)、[ブロック共通方針](blocks/README.md) |
 | ブロック内整列 | action、check、data、ephemeral、import、list、module、moved、output、provider、removed、resource、variable の文書化された順位・例外 | [ブロック一覧](blocks/README.md) |
 | ファイル名変更 | `local.tf` → `locals.tf`、`output.tf` → `outputs.tf`、`variable.tf` → `variables.tf`、限定条件下で terraform block を含む候補 → `terraform.tf` | [設計](../design.md) |
-| 明示的な版制約置換 | opt-in 設定 `replace_required_version` による既存の静的 `required_version` 値の置換 | [terraform 設定](blocks/terraform.md) |
+| 明示的な版制約置換 | opt-in 設定 `replace_required_version` による既存の静的 `required_version` 値の置換、および `replace_provider_versions` による source address 指定の provider version 置換 | [terraform 設定](blocks/terraform.md) |
 
 ブロック固有の完全な順位、設定キー、警告条件は個別文書を正とします。ここで列挙したブロックでも、任意のネスト内部や provider 固有値まで再帰的に整列するわけではありません。
 `resource`、`data`、`ephemeral`、`removed` 内の `lifecycle` 要素は共通順位で整列し、Terraform や provider ごとの対応可否は検証しません。

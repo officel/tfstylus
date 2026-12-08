@@ -57,7 +57,7 @@ terraform {
 
 - **並び替え**（ファイル指示・block 指示）: `order_action`、`order_backend`、`order_check`、`order_cloud`、`order_cloud_workspaces`、`order_data`、`order_ephemeral`、`order_import`、`order_list`、`order_module`、`order_moved`、`order_output`、`order_provider`、`order_removed`、`order_required_providers`、`order_required_version`、`order_resource`、`order_variable`
 - **ファイル名変更**（ファイル指示のみ）: `rename_locals_file`、`rename_outputs_file`、`rename_terraform_file`、`rename_variables_file`
-- **置換**（ファイル指示・block 指示）: `replace_required_version`
+- **置換**（ファイル指示・block 指示）: `replace_provider_versions`、`replace_required_version`
 
 ファイル名変更ルールは block 指示に書いても適用されません。ファイル指示と block 指示など、同じ対象に対する複数の指示はルールの集合として結合され、重複は1つとして扱われます。
 

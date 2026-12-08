@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -137,7 +138,7 @@ func TestConfigPrefixInitAndDocumentationInventory(t *testing.T) {
 	if !ok {
 		t.Fatal("generated config is not HCL syntax")
 	}
-	if len(body.Attributes) != len(configRuleRenames)+1 || len(ignoreRuleNames) != len(body.Attributes) {
+	if len(body.Attributes) != len(configRuleRenames)+2 || len(ignoreRuleNames) != len(body.Attributes) {
 		t.Fatalf("config/ignore inventory differs: %d attributes, %d ignore rules", len(body.Attributes), len(ignoreRuleNames))
 	}
 	for _, rule := range configRuleRenames {
@@ -151,8 +152,8 @@ func TestConfigPrefixInitAndDocumentationInventory(t *testing.T) {
 		}
 	}
 	config, err := loadConfig(filepath.Join(directory, ".tfstylus.hcl"))
-	if err != nil || config != (Config{}) || body.Attributes["replace_required_version"] == nil {
-		t.Fatalf("generated config = %+v, error = %v; want all 23 settings disabled", config, err)
+	if err != nil || !reflect.DeepEqual(config, Config{}) || body.Attributes["replace_required_version"] == nil || body.Attributes["replace_provider_versions"] == nil {
+		t.Fatalf("generated config = %+v, error = %v; want all 24 settings disabled", config, err)
 	}
 	documentation, err := os.ReadFile(filepath.Join("..", "..", "docs", "config.md"))
 	if err != nil {

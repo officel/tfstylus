@@ -172,6 +172,27 @@ replace_required_version = ">= 1.7.0"
 既存整列の候補検証を終えた後に置換し、その中間入力に対して専用の保持検証を行います。
 変更位置は元入力の同じトップレベルブロックの属性へ対応付けます。
 
+### required_providers の version 制約置換（実装済み）
+
+指定した provider source address ごとに、既存の version 制約を更新します。source ごとに設定できる制約は1つです。
+
+```hcl
+# 省略または空 map の場合は置換しません。
+replace_provider_versions = {
+  "hashicorp/aws"    = "~> 6.0"
+  "hashicorp/random" = ">= 4.0, < 5.0"
+}
+```
+
+- 値は静的な HCL object/map constructor とし、キーは空白のない静的 source address、各値は静的な引用文字列の制約に限ります。空文字・不正な制約・重複 source・参照・補間・heredoc などは設定エラーです。
+- 制約の構文は [Terraform の公式文法](https://developer.hashicorp.com/terraform/language/expressions/version-constraints)に従い、`github.com/hashicorp/go-version` で検証します。provider source の存在、リリースの実在、制約充足性は検証しません。
+- 対象は既存探索で選ばれた `.tf` 内の全トップレベル `terraform` block の `required_providers` にある object 形式の要求です。`source` の静的引用文字列が設定キーに完全一致した場合、その object の既存 `version` だけを置換します。同じ source を使う複数の provider 名にも同じ制約を適用します。`.tf.json` と `.tfquery.hcl` は対象外です。
+- 要求 object・`source`・`version` がない場合は何も追加しません。source が設定にない要求や従来の文字列形式は保持します。設定対象の source に対応する `version` が静的な引用文字列でない場合は保持して警告します。
+- source / version の重複キー、動的 object key、object でも従来の文字列形式でもない要求は、安全に対象を特定できないため保持して警告します。静的でない source は設定 source と照合できないため変更しません。
+- `order_required_providers` とは独立して置換できます。コメント ignore rule は `replace_provider_versions` です。
+- 指定した version 式だけを HCL の引用文字列として置換し、source、属性名、区切り、空白、コメントおよび他の byte は保持します。候補の再解析、設定値との一致、非対象 byte の保持を専用検証し、同じ設定での byte 単位の冪等性を確認します。
+- `plan` は元入力上の位置と `terraform/replace-provider-version` の rule 名で報告し、入力を変更しません。`apply` は同じ候補を事前検証してから既存の atomic 置換で書き込みます。
+
 ## ファイルの命名規則
 
 - 公式のスタイルガイドは、通常用とモジュール用の2つのドキュメントがあります
@@ -360,7 +381,7 @@ Go の `github.com/hashicorp/hcl/v2` と `hclsyntax` を使います。
 7. 検証済みの候補を事前確認・差分表示に渡し、明示的な書き込み時だけ適用します。
 
 整列では、元の式、文字列、heredoc、ネストしたブロックの断片は再生成しません。
-明示設定された `required_version` の置換だけは、上記の限定例外に従います。
+明示設定された `required_version` と provider version の置換だけは、上記の限定例外に従います。
 複数の範囲を編集する場合、重複する親・子の編集をそのまま適用しないようにします。
 構文解析成功だけでは Terraform の意味やコメント所属の保持を証明できません。
 
@@ -466,7 +487,7 @@ rule ID は設定キー名を使います。各 rule は対応する設定が有
 
 - 並び替え: `order_action`、`order_backend`、`order_check`、`order_cloud`、`order_cloud_workspaces`、`order_data`、`order_ephemeral`、`order_import`、`order_list`、`order_module`、`order_moved`、`order_output`、`order_provider`、`order_removed`、`order_required_providers`、`order_required_version`、`order_resource`、`order_variable`。
 - ファイル名変更: `rename_locals_file`、`rename_outputs_file`、`rename_terraform_file`、`rename_variables_file`。
-- 置換: `replace_required_version`。
+- 置換: `replace_provider_versions`、`replace_required_version`。
 
 HCL の指示は `.tf`（override 版を含む）と `.tfquery.hcl` で認識し、そのファイル形式と rule の既存仕様で適用可能な変換だけを除外します。
 

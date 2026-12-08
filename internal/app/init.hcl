@@ -69,6 +69,12 @@ rename_terraform_file = false
 rename_variables_file = false
 
 # --- 文字列の置換 ---
+# 指定した provider source address の既存 version を置換します。
+# replace_provider_versions = {
+#   "hashicorp/aws" = "~> 6.0"
+# }
+replace_provider_versions = {}
+
 # 既存の required_version を置換します。有効化する場合は false を制約文字列に変更してください。
 # replace_required_version = ">= 1.7.0"
 replace_required_version = false

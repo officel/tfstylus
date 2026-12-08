@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -830,6 +831,50 @@ func TestLoadConfigReplaceRequiredVersion(t *testing.T) {
 			}
 			if err != nil || config.ReplaceRequiredVersion != test.want {
 				t.Fatalf("replacement = %q, error = %v; want %q", config.ReplaceRequiredVersion, err, test.want)
+			}
+		})
+	}
+}
+
+func TestLoadConfigReplaceProviderVersions(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    map[string]string
+		wantErr bool
+	}{
+		{name: "empty map", content: "replace_provider_versions = {}"},
+		{
+			name:    "multiple sources",
+			content: `replace_provider_versions = {"hashicorp/aws" = "~> 6.0", "hashicorp/random" = ">= 4.0, < 5.0"}`,
+			want:    map[string]string{"hashicorp/aws": "~> 6.0", "hashicorp/random": ">= 4.0, < 5.0"},
+		},
+		{name: "boolean", content: "replace_provider_versions = false", wantErr: true},
+		{name: "list", content: `replace_provider_versions = ["~> 6.0"]`, wantErr: true},
+		{name: "non-string constraint", content: `replace_provider_versions = {"hashicorp/aws" = 6}`, wantErr: true},
+		{name: "empty source", content: `replace_provider_versions = {"" = "~> 6.0"}`, wantErr: true},
+		{name: "duplicate source", content: `replace_provider_versions = {"hashicorp/aws" = "~> 6.0", "hashicorp/aws" = "~> 5.0"}`, wantErr: true},
+		{name: "empty constraint", content: `replace_provider_versions = {"hashicorp/aws" = ""}`, wantErr: true},
+		{name: "invalid constraint", content: `replace_provider_versions = {"hashicorp/aws" = "^6.0"}`, wantErr: true},
+		{name: "dynamic constraint", content: `replace_provider_versions = {"hashicorp/aws" = var.version}`, wantErr: true},
+		{name: "computed map", content: `replace_provider_versions = tomap({"hashicorp/aws" = "~> 6.0"})`, wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.hcl")
+			writeConfig(t, path, test.content)
+			config, err := loadConfig(path)
+			if test.wantErr {
+				if err == nil {
+					t.Fatal("invalid provider replacement setting accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("loadConfig() error = %v, want nil", err)
+			}
+			if !reflect.DeepEqual(config.ReplaceProviderVersions, test.want) {
+				t.Fatalf("provider replacements = %v; want %v", config.ReplaceProviderVersions, test.want)
 			}
 		})
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +38,7 @@ func TestInitConcurrentCreation(t *testing.T) {
 	if created != 1 {
 		t.Fatalf("created %d times; want 1", created)
 	}
-	if config, err := loadConfig(filepath.Join(directory, ".tfstylus.hcl")); err != nil || config != (Config{}) {
+	if config, err := loadConfig(filepath.Join(directory, ".tfstylus.hcl")); err != nil || !reflect.DeepEqual(config, Config{}) {
 		t.Fatalf("config = %+v, error = %v", config, err)
 	}
 }
@@ -54,7 +55,7 @@ func TestInitCreatesDisabledConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config != (Config{}) {
+	if !reflect.DeepEqual(config, Config{}) {
 		t.Fatalf("generated config enables rules: %+v", config)
 	}
 	if !strings.Contains(output.String(), "Created") || !strings.Contains(output.String(), ".tfstylus.hcl") {
@@ -85,7 +86,7 @@ func TestInitDoesNotSearchParentsOrHome(t *testing.T) {
 	if err := Run([]string{"init", "--chdir", child}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if config, err := loadConfig(filepath.Join(child, ".tfstylus.hcl")); err != nil || config != (Config{}) {
+	if config, err := loadConfig(filepath.Join(child, ".tfstylus.hcl")); err != nil || !reflect.DeepEqual(config, Config{}) {
 		t.Fatalf("config = %+v, error = %v", config, err)
 	}
 }
@@ -175,7 +176,7 @@ func TestInitExplicitConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 			config, err := loadConfig(filepath.Join(configDirectory, "custom.hcl"))
-			if err != nil || config != (Config{}) {
+			if err != nil || !reflect.DeepEqual(config, Config{}) {
 				t.Fatalf("config = %+v, error = %v", config, err)
 			}
 			for path, want := range map[string]string{
