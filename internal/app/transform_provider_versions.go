@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -55,7 +56,14 @@ func providerVersionEdits(parsed *parsedFile, constraints map[string]string) ([]
 				if !supported {
 					continue
 				}
-				constraint, configured := constraints[source]
+				constraint, configured, ambiguous := providerVersionConstraint(source, constraints)
+				if ambiguous {
+					diagnostics = append(diagnostics, transformDiagnostic{
+						Subject: sourceExpr.Range(),
+						Reason:  "multiple provider version constraints match this source ignoring case",
+					})
+					continue
+				}
 				if !configured {
 					continue
 				}
@@ -85,6 +93,22 @@ func providerVersionEdits(parsed *parsedFile, constraints map[string]string) ([]
 		}
 	}
 	return edits, changes, diagnostics
+}
+
+func providerVersionConstraint(source string, constraints map[string]string) (string, bool, bool) {
+	var constraint string
+	found := false
+	for configuredSource, configuredConstraint := range constraints {
+		if !strings.EqualFold(configuredSource, source) {
+			continue
+		}
+		if found && constraint != configuredConstraint {
+			return "", false, true
+		}
+		constraint = configuredConstraint
+		found = true
+	}
+	return constraint, found, false
 }
 
 func requiredProviderVersionExpressions(expression hclsyntax.Expression) (hclsyntax.Expression, hclsyntax.Expression, *transformDiagnostic) {

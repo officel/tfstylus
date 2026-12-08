@@ -169,6 +169,37 @@ func TestReplaceProviderVersionsReportsOriginalPositionAfterOrdering(t *testing.
 	}
 }
 
+func TestReplaceProviderVersionsMatchesSourceCaseInsensitively(t *testing.T) {
+	source := []byte(`terraform {
+  required_providers {
+    aws = {
+      source = "Hashicorp/AWS"
+      version = "~> 5.0"
+    }
+  }
+}
+`)
+	want := []byte(`terraform {
+  required_providers {
+    aws = {
+      source = "Hashicorp/AWS"
+      version = "~> 6.0"
+    }
+  }
+}
+`)
+	parsed, diagnostics := parseHCLSource("main.tf", source)
+	if diagnostics.HasErrors() {
+		t.Fatal(diagnostics.Error())
+	}
+	candidate, changes, warnings := transformTerraformOrderWithChanges(parsed, Config{
+		ReplaceProviderVersions: map[string]string{"hashicorp/aws": "~> 6.0"},
+	})
+	if !bytes.Equal(candidate, want) || len(changes) != 1 || changes[0].Rule != "terraform/replace-provider-version" || len(warnings) != 0 {
+		t.Fatalf("candidate =\n%s\nchanges = %v; warnings = %v; want:\n%s", candidate, changes, warnings, want)
+	}
+}
+
 func TestReplaceRequiredVersionUnsupportedBody(t *testing.T) {
 	source := []byte(`{"terraform":{"required_version":"old"}}`)
 	parsed, diagnostics := parseJSONSource("main.tf.json", source)

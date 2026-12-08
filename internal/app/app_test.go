@@ -115,7 +115,7 @@ func TestReplaceProviderVersionsCLI(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	writeConfig(t, filepath.Join(directory, ".tfstylus.hcl"), `rename_terraform_file = false
 replace_provider_versions = {
-  "hashicorp/aws" = "~> 6.0"
+  "Hashicorp/AWS" = "~> 6.0"
   "hashicorp/random" = ">= 4.0, < 5.0"
 }
 `)
