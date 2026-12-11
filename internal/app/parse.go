@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
@@ -19,6 +20,7 @@ type parsedFile struct {
 }
 
 func parseHCLSource(filename string, source []byte) (*parsedFile, hcl.Diagnostics) {
+	filename = filepath.ToSlash(filename)
 	file, diagnostics := hclsyntax.ParseConfig(source, filename, hcl.Pos{Line: 1, Column: 1})
 	if diagnostics.HasErrors() {
 		return nil, diagnostics
@@ -39,6 +41,7 @@ func parseHCLSource(filename string, source []byte) (*parsedFile, hcl.Diagnostic
 }
 
 func parseJSONSource(filename string, source []byte) (*parsedFile, hcl.Diagnostics) {
+	filename = filepath.ToSlash(filename)
 	file, diagnostics := hcljson.Parse(source, filename)
 	if diagnostics.HasErrors() {
 		return nil, diagnostics
@@ -64,7 +67,7 @@ func parseTargetFile(filename string) error {
 		_, diagnostics = parseHCLSource(filename, source)
 	}
 	if diagnostics.HasErrors() {
-		return fmt.Errorf("parse Terraform file %q:\n%s", filename, diagnostics.Error())
+		return fmt.Errorf("parse Terraform file %q:\n%s", filepath.ToSlash(filename), diagnostics.Error())
 	}
 	return nil
 }

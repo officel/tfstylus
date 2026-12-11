@@ -146,7 +146,7 @@ func preparePlanReports(targets []targetDirectory, configs []Config) ([]planRepo
 				parsed, parseDiagnostics = parseHCLSource(filename, source)
 			}
 			if parseDiagnostics.HasErrors() {
-				failures = append(failures, fmt.Errorf("parse Terraform file %q:\n%s", filename, parseDiagnostics.Error()))
+				failures = append(failures, fmt.Errorf("parse Terraform file %q:\n%s", filepath.ToSlash(filename), parseDiagnostics.Error()))
 				continue
 			}
 			parsedFiles[filename] = parsed
@@ -176,7 +176,7 @@ func preparePlanReports(targets []targetDirectory, configs []Config) ([]planRepo
 				renameReason: rename.reason,
 			})
 			for _, diagnostic := range transformDiagnostics {
-				failures = append(failures, fmt.Errorf("%s: %s", filename, diagnostic.Reason))
+				failures = append(failures, fmt.Errorf("%s: %s", filepath.ToSlash(filename), diagnostic.Reason))
 			}
 		}
 		terraformSource, rename, renameFailure := renameTerraformFileTarget(target, parsedFiles, configs[targetIndex])
@@ -301,11 +301,11 @@ func hasTopLevelBlock(parsed *parsedFile, blockType string) bool {
 func displayPath(root, filename string) string {
 	absoluteRoot, err := filepath.Abs(root)
 	if err != nil {
-		return filename
+		return filepath.ToSlash(filename)
 	}
 	relative, err := filepath.Rel(absoluteRoot, filename)
 	if err != nil {
-		return filename
+		return filepath.ToSlash(filename)
 	}
-	return relative
+	return filepath.ToSlash(relative)
 }

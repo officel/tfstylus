@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -60,9 +61,7 @@ func TestTargetFiles(t *testing.T) {
 	for name, destination := range map[string]string{
 		"link.tf": "a.tf", "directory-link.tf": "child", "cycle": ".", "external": t.TempDir(), "irrelevant-link": "missing",
 	} {
-		if err := os.Symlink(destination, filepath.Join(root, name)); err != nil {
-			t.Fatal(err)
-		}
+		symlink(t, destination, filepath.Join(root, name))
 	}
 	rootFiles := []string{"a.tf", "link.tf", "main.tf.json", "override.tf", "override.tf.json", "query.tfquery.hcl", "test_override.tf", "test_override.tf.json", "z.tf"}
 	for _, recursive := range []bool{false, true} {
@@ -122,9 +121,7 @@ func TestTargetFilesErrors(t *testing.T) {
 					writeConfig(t, directory, "")
 				case "broken link":
 					writeConfig(t, filepath.Join(root, "a.tf"), "")
-					if err := os.Symlink("missing", filepath.Join(root, "broken.tf")); err != nil {
-						t.Fatal(err)
-					}
+					symlink(t, "missing", filepath.Join(root, "broken.tf"))
 				}
 				got, err := discoverTargetFiles(directory, recursive)
 				if err == nil || got != nil || !strings.Contains(err.Error(), directory) {
@@ -139,6 +136,9 @@ func TestTargetFilesErrors(t *testing.T) {
 }
 
 func TestTargetFilesUnreadableDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod cannot make a directory unreadable on Windows")
+	}
 	root := t.TempDir()
 	blocked := filepath.Join(root, "blocked")
 	if err := os.Mkdir(blocked, 0o700); err != nil {
@@ -172,9 +172,7 @@ func TestTargetFilesRootExclusions(t *testing.T) {
 	hidden := filepath.Join(root, ".hidden")
 	writeConfig(t, filepath.Join(hidden, "main.tf"), "")
 	link := filepath.Join(root, "link")
-	if err := os.Symlink(hidden, link); err != nil {
-		t.Fatal(err)
-	}
+	symlink(t, hidden, link)
 	for _, directory := range []string{hidden, link} {
 		got, err := discoverTargetFiles(directory, true)
 		if err != nil || len(got) != 0 {
@@ -209,9 +207,7 @@ func TestTargetFilesReadOnly(t *testing.T) {
 	writeConfig(t, filepath.Join(root, "main.tf"), "locals { value = 1 }\n")
 	writeConfig(t, filepath.Join(root, "child", "main.tf.json"), "{}\n")
 	writeConfig(t, filepath.Join(root, ".terraform", "ignored.tf"), "unchanged\n")
-	if err := os.Symlink("main.tf", filepath.Join(root, "link.tf")); err != nil {
-		t.Fatal(err)
-	}
+	symlink(t, "main.tf", filepath.Join(root, "link.tf"))
 	type fileState struct {
 		mode     os.FileMode
 		modified time.Time

@@ -18,7 +18,7 @@ func cleanCommandOutput(command string) string {
 }
 
 func TestPlanApplyCommandContract(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	directory := t.TempDir()
 	var output bytes.Buffer
 	if err := Run([]string{"plan", "--chdir", directory}, &output); err != nil || output.String() != "No changes.\n" {
@@ -56,7 +56,7 @@ func TestPlanCleanOutput(t *testing.T) {
 	} {
 		t.Run(fmt.Sprint(files), func(t *testing.T) {
 			directory := t.TempDir()
-			t.Setenv("HOME", t.TempDir())
+			setHome(t, t.TempDir())
 			for name, content := range files {
 				filename := filepath.Join(directory, name)
 				if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
@@ -80,7 +80,7 @@ func TestPlanFailureDoesNotReportNoChanges(t *testing.T) {
 		for _, mixed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/mixed=%t", source, mixed), func(t *testing.T) {
 				directory := t.TempDir()
-				t.Setenv("HOME", t.TempDir())
+				setHome(t, t.TempDir())
 				filename := filepath.Join(directory, "z-invalid.tf")
 				writeConfig(t, filename, source)
 				if mixed {
@@ -119,7 +119,7 @@ func TestPlanOutputFailure(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			directory := t.TempDir()
-			t.Setenv("HOME", t.TempDir())
+			setHome(t, t.TempDir())
 			filename := filepath.Join(directory, "local.tf")
 			writeConfig(t, filename, test.source)
 			limit := 0
@@ -163,7 +163,7 @@ func (w *planFailWriter) Write(p []byte) (int, error) {
 }
 
 func TestPlanApplyDefaultDiff(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	directory := t.TempDir()
 	var output bytes.Buffer
 	filename := filepath.Join(directory, "main.tf")
@@ -200,5 +200,62 @@ func TestPlanApplyDefaultDiff(t *testing.T) {
 	}
 	if err := Run([]string{"plan", "--chdir", directory}, &output); err != nil || output.String() != "No changes.\n" {
 		t.Fatalf("post-apply plan = %v, %s", err, &output)
+	}
+}
+
+func TestPlanApplyNestedDisplayPaths(t *testing.T) {
+	setHome(t, t.TempDir())
+	directory := t.TempDir()
+	source := "variable \"example\" {\n  default = 1\n  type = number\n}\n"
+	writeConfig(t, filepath.Join(directory, "child", "variable.tf"), source)
+	var output bytes.Buffer
+	err := Run([]string{"plan", "--recursive", "--chdir", directory}, &output)
+	var exitError interface{ ExitCode() int }
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 1 {
+		t.Fatalf("plan = %v, output = %s", err, &output)
+	}
+	for _, text := range []string{
+		"child/variable.tf:1:1: order_variable:",
+		"child/variable.tf: rename to child/variables.tf ",
+		"diff --git a/child/variable.tf b/child/variables.tf\n",
+		"rename from child/variable.tf\nrename to child/variables.tf\n",
+		"--- a/child/variable.tf\n+++ b/child/variables.tf\n",
+	} {
+		if !strings.Contains(output.String(), text) {
+			t.Fatalf("plan omitted %q: %s", text, &output)
+		}
+	}
+	planDiff := output.String()[strings.Index(output.String(), "diff --git "):]
+	output.Reset()
+	if err := Run([]string{"apply", "--recursive", "--diff", "--chdir", directory}, &output); err != nil || output.String() != planDiff {
+		t.Fatalf("apply = %v, diff = %s; want %s", err, &output, planDiff)
+	}
+	if got, err := os.ReadFile(filepath.Join(directory, "child", "variables.tf")); err != nil || string(got) != "variable \"example\" {\n  type = number\n  default = 1\n}\n" {
+		t.Fatalf("renamed content = %q, %v", got, err)
+	}
+	output.Reset()
+	writeConfig(t, filepath.Join(directory, "child", "warning.tf"), "terraform {\n  backend \"local\" {}\n  # independent\n\n  required_version = \">= 1.0\"\n}\n")
+	err = Run([]string{"plan", "--recursive", "--chdir", directory}, &output)
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || !strings.Contains(output.String(), "child/warning.tf:3:3: warning: skipped:") {
+		t.Fatalf("warning plan = %v, output = %s", err, &output)
+	}
+	if !strings.Contains(err.Error(), filepath.ToSlash(filepath.Join(directory, "child", "warning.tf"))+":") {
+		t.Fatalf("warning error path = %v", err)
+	}
+	for _, name := range []string{"invalid.tf", "invalid.tf.json"} {
+		filename := filepath.Join(directory, "child", name)
+		writeConfig(t, filename, "invalid {")
+		output.Reset()
+		err = Run([]string{"plan", "--recursive", "--chdir", directory}, &output)
+		if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || !strings.Contains(err.Error(), filepath.ToSlash(filename)+":") {
+			t.Fatalf("%s parse error = %v", name, err)
+		}
+	}
+	configPath := filepath.Join(directory, "child", ".tfstylus.hcl")
+	writeConfig(t, configPath, "invalid {")
+	output.Reset()
+	err = Run([]string{"plan", "--recursive", "--chdir", directory}, &output)
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || !strings.Contains(err.Error(), filepath.ToSlash(configPath)+":") {
+		t.Fatalf("config diagnostic path = %v", err)
 	}
 }

@@ -6,9 +6,43 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
+
+func setHome(t *testing.T, directory string) {
+	t.Helper()
+	t.Setenv("HOME", directory)
+	t.Setenv("USERPROFILE", directory)
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	const windowsPrivilegeNotHeld syscall.Errno = 1314
+	if err := os.Symlink(target, link); err != nil {
+		if runtime.GOOS == "windows" && (errors.Is(err, os.ErrPermission) || errors.Is(err, windowsPrivilegeNotHeld)) {
+			t.Skipf("symlink creation is not permitted: %v", err)
+		}
+		t.Fatal(err)
+	}
+}
+
+func assertUnixPermissionMode(t *testing.T, filename string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Log("Unix permission bits are not available on Windows")
+		return
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Fatalf("%s permission mode = %#o, want %#o", filename, got, want)
+	}
+}
 
 func TestRunWithVersion(t *testing.T) {
 	for _, args := range [][]string{{"version"}, nil} {
@@ -37,7 +71,7 @@ func TestReplaceRequiredVersionCLI(t *testing.T) {
 		{name: "override content", filename: "override.tf", order: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
+			setHome(t, t.TempDir())
 			directory := t.TempDir()
 			config := "replace_required_version = \">= 1.7.0\"\n"
 			if !test.order {
@@ -92,10 +126,7 @@ func TestReplaceRequiredVersionCLI(t *testing.T) {
 			if got, err := os.ReadFile(filename); err != nil || string(got) != want {
 				t.Fatalf("apply = %q, %v; want %q", got, err, want)
 			}
-			info, err := os.Stat(filename)
-			if err != nil || info.Mode().Perm() != 0o640 {
-				t.Fatalf("file mode changed: %v, %v", info, err)
-			}
+			assertUnixPermissionMode(t, filename, 0o640)
 			for name, content := range untouched {
 				if got, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(got) != content {
 					t.Fatalf("changed excluded content %s", name)
@@ -112,7 +143,7 @@ func TestReplaceRequiredVersionCLI(t *testing.T) {
 
 func TestReplaceProviderVersionsCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	writeConfig(t, filepath.Join(directory, ".tfstylus.hcl"), `rename_terraform_file = false
 replace_provider_versions = {
   "Hashicorp/AWS" = "~> 6.0"
@@ -186,7 +217,7 @@ replace_provider_versions = {
 
 func TestReplaceProviderVersionsPreflight(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	writeConfig(t, filepath.Join(directory, ".tfstylus.hcl"), `rename_terraform_file = false
 replace_provider_versions = {"hashicorp/aws" = "~> 6.0"}
 `)
@@ -258,7 +289,7 @@ func TestReplaceRequiredVersionPreflight(t *testing.T) {
 }
 
 func TestReplaceRequiredVersionRecursiveConfig(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	directory := t.TempDir()
 	child := filepath.Join(directory, "child")
 	if err := os.Mkdir(child, 0o700); err != nil {
@@ -372,7 +403,7 @@ func TestApplyCommandWithNoTargets(t *testing.T) {
 
 func TestOrderVariableCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "variable \"example\" {\n  default = 1\n  type = number\n}\n"
 	want := "variable \"example\" {\n  type = number\n  default = 1\n}\n"
@@ -416,7 +447,7 @@ func TestOrderVariableCLI(t *testing.T) {
 
 func TestOrderOutputCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "output \"example\" {\n  value = \"result\"\n  description = \"Example output\"\n}\n"
 	want := "output \"example\" {\n  description = \"Example output\"\n  value = \"result\"\n}\n"
@@ -461,7 +492,7 @@ func TestOrderOutputCLI(t *testing.T) {
 
 func TestOrderDataCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "terraform {\n  experiments = [\"future\"]\n  required_version = \">= 1.0\"\n}\ndata \"example\" \"one\" {\n  depends_on = [local.first, local.second]\n  count = 1\n}\n"
 	want := "terraform {\n  required_version = \">= 1.0\"\n  experiments = [\"future\"]\n}\ndata \"example\" \"one\" {\n  count = 1\n  depends_on = [local.first, local.second]\n}\n"
@@ -508,7 +539,7 @@ func TestOrderDataCLI(t *testing.T) {
 
 func TestOrderListCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "query.tfquery.hcl")
 	source := "data \"example\" \"one\" {\n  depends_on = [local.first]\n  count = 1\n}\nlist \"aws_instance\" \"example\" {\n  provider = aws\n  count = 1\n}\n"
 	want := "data \"example\" \"one\" {\n  depends_on = [local.first]\n  count = 1\n}\nlist \"aws_instance\" \"example\" {\n  count = 1\n  provider = aws\n}\n"
@@ -553,7 +584,7 @@ func TestOrderListCLI(t *testing.T) {
 
 func TestOrderImportCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "import {\n  id = \"bucket-123\"\n  to = aws_s3_bucket.this\n  provider = aws.west\n  for_each = local.buckets\n}\n"
 	want := "import {\n  for_each = local.buckets\n  provider = aws.west\n  id = \"bucket-123\"\n  to = aws_s3_bucket.this\n}\n"
@@ -594,7 +625,7 @@ func TestOrderImportCLI(t *testing.T) {
 
 func TestOrderMovedCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "moved {\n  to = module.new\n  from = module.old\n}\n"
 	want := "moved {\n  from = module.old\n  to = module.new\n}\n"
@@ -639,7 +670,7 @@ func TestOrderMovedCLI(t *testing.T) {
 
 func TestOrderRemovedCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "removed {\n  lifecycle { destroy = false }\n  from = module.old\n}\n"
 	want := "removed {\n  from = module.old\n  lifecycle { destroy = false }\n}\n"
@@ -686,7 +717,7 @@ func TestOrderRemovedCLI(t *testing.T) {
 
 func TestOrderEphemeralCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "ephemeral \"example\" \"one\" {\n  depends_on = [local.first]\n  count = 1\n}\n"
 	want := "ephemeral \"example\" \"one\" {\n  count = 1\n  depends_on = [local.first]\n}\n"
@@ -733,7 +764,7 @@ func TestOrderEphemeralCLI(t *testing.T) {
 
 func TestOrderModuleCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "module \"one\" {\n  name = var.name\n  source = \"./child\"\n}\n"
 	want := "module \"one\" {\n  source = \"./child\"\n  name = var.name\n}\n"
@@ -795,7 +826,7 @@ func TestOrderModuleCLI(t *testing.T) {
 
 func TestOrderResourceCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "resource \"example\" \"one\" {\n  depends_on = [local.first]\n  count = 1\n}\n"
 	want := "resource \"example\" \"one\" {\n  count = 1\n  depends_on = [local.first]\n}\n"
@@ -842,7 +873,7 @@ func TestOrderResourceCLI(t *testing.T) {
 
 func TestOrderActionCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "action \"example\" \"one\" {\n  config {\n    setting = true\n  }\n  provider = example.west\n  count = 1\n}\n"
 	want := "action \"example\" \"one\" {\n  count = 1\n  provider = example.west\n  config {\n    setting = true\n  }\n}\n"
@@ -887,7 +918,7 @@ func TestOrderActionCLI(t *testing.T) {
 
 func TestOrderCheckCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := "check \"health\" {\n  assert {\n    error_message = \"failed\"\n    condition = true\n  }\n  data \"http\" \"endpoint\" {\n    url = \"https://example.com\"\n  }\n}\n"
 	want := "check \"health\" {\n  data \"http\" \"endpoint\" {\n    url = \"https://example.com\"\n  }\n  assert {\n    condition = true\n    error_message = \"failed\"\n  }\n}\n"
@@ -1963,9 +1994,7 @@ func TestRenameTerraformFileSafety(t *testing.T) {
 		if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("backend.tf remains: %v", err)
 		}
-		if info, err := os.Stat(destination); err != nil || info.Mode().Perm() != 0o640 {
-			t.Fatalf("terraform.tf mode = %v, error %v, want 0640", info.Mode().Perm(), err)
-		}
+		assertUnixPermissionMode(t, destination, 0o640)
 		if err := Run([]string{"apply", "--chdir", directory}, &output); err != nil || output.Len() != 0 {
 			t.Fatalf("second apply = %v, output %q", err, output.String())
 		}
@@ -2003,9 +2032,7 @@ func TestRenameTerraformFileSafety(t *testing.T) {
 		target := filepath.Join(directory, "real.tf.txt")
 		filename := filepath.Join(directory, "backend.tf")
 		writeConfig(t, target, source)
-		if err := os.Symlink(filepath.Base(target), filename); err != nil {
-			t.Skipf("symlink unavailable: %v", err)
-		}
+		symlink(t, filepath.Base(target), filename)
 		for _, command := range []string{"plan", "apply"} {
 			var output bytes.Buffer
 			err := Run([]string{command, "--chdir", directory}, &output)
@@ -2083,9 +2110,7 @@ func testNamedFileRenameSafety(t *testing.T, blockType, source string) {
 					t.Fatal(err)
 				}
 			case "link":
-				if err := os.Symlink("missing", destination); err != nil {
-					t.Fatal(err)
-				}
+				symlink(t, "missing", destination)
 			}
 			for _, command := range []string{"plan", "apply"} {
 				var output bytes.Buffer
@@ -2179,21 +2204,13 @@ func testNamedFileRenameSafety(t *testing.T, blockType, source string) {
 			if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("source remains: %v", err)
 			}
-			info, err := os.Stat(destination)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if info.Mode().Perm() != 0o640 {
-				t.Fatalf("mode = %v, want 0640", info.Mode().Perm())
-			}
+			assertUnixPermissionMode(t, destination, 0o640)
 		})
 	}
 	t.Run("symbolic link source", func(t *testing.T) {
 		directory := t.TempDir()
 		writeConfig(t, filepath.Join(directory, "real.txt"), source)
-		if err := os.Symlink("real.txt", filepath.Join(directory, sourceName)); err != nil {
-			t.Fatal(err)
-		}
+		symlink(t, "real.txt", filepath.Join(directory, sourceName))
 		for _, command := range []string{"plan", "apply"} {
 			var output bytes.Buffer
 			err := Run([]string{command, "--chdir", directory}, &output)
@@ -2452,9 +2469,7 @@ func TestRenameTerraformFileTreatsBrokenDestinationAsExisting(t *testing.T) {
 	sourcePath := filepath.Join(directory, "backend.tf")
 	destination := filepath.Join(directory, "terraform.tf")
 	writeConfig(t, sourcePath, source)
-	if err := os.Symlink("missing.tf", destination); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
+	symlink(t, "missing.tf", destination)
 	parsed, diagnostics := parseHCLSource(sourcePath, []byte(source))
 	if diagnostics.HasErrors() {
 		t.Fatal(diagnostics.Error())
@@ -2540,9 +2555,7 @@ func TestPlanLocalFileRename(t *testing.T) {
 	t.Run("symbolic link source is an error", func(t *testing.T) {
 		directory := t.TempDir()
 		writeConfig(t, filepath.Join(directory, "real.tf.txt"), localsSource)
-		if err := os.Symlink("real.tf.txt", filepath.Join(directory, "local.tf")); err != nil {
-			t.Skipf("symlink unavailable: %v", err)
-		}
+		symlink(t, "real.tf.txt", filepath.Join(directory, "local.tf"))
 		var output bytes.Buffer
 
 		err := Run([]string{"plan", "--chdir", directory}, &output)
@@ -2602,9 +2615,7 @@ func TestApplyLocalFileRename(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(directory, "local.tf")); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("local.tf still exists: %v", err)
 		}
-		if info, err := os.Stat(filepath.Join(directory, "locals.tf")); err != nil || info.Mode().Perm() != 0o640 {
-			t.Errorf("locals.tf mode = %v, error %v, want 0640", info.Mode().Perm(), err)
-		}
+		assertUnixPermissionMode(t, filepath.Join(directory, "locals.tf"), 0o640)
 		if err := Run([]string{"plan", "--chdir", directory}, &output); err != nil || output.String() != "No changes.\n" {
 			t.Errorf("second plan = %v, output %q, want clean", err, output.String())
 		}
@@ -2652,9 +2663,7 @@ func TestApplyLocalFileRename(t *testing.T) {
 	t.Run("refuses symbolic link source", func(t *testing.T) {
 		directory := t.TempDir()
 		writeConfig(t, filepath.Join(directory, "real.tf.txt"), localsSource)
-		if err := os.Symlink("real.tf.txt", filepath.Join(directory, "local.tf")); err != nil {
-			t.Skipf("symlink unavailable: %v", err)
-		}
+		symlink(t, "real.tf.txt", filepath.Join(directory, "local.tf"))
 		var output bytes.Buffer
 
 		err := Run([]string{"apply", "--chdir", directory}, &output)
@@ -3310,9 +3319,7 @@ func TestRunTargetDiscovery(t *testing.T) {
 	t.Run("validates candidate links", func(t *testing.T) {
 		root := t.TempDir()
 		writeConfig(t, filepath.Join(root, ".tfstylus.hcl"), "")
-		if err := os.Symlink("missing", filepath.Join(root, "broken.tf")); err != nil {
-			t.Fatal(err)
-		}
+		symlink(t, "missing", filepath.Join(root, "broken.tf"))
 		err := runFromDirectory(t, root, []string{"apply"})
 		if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "broken.tf") {
 			t.Fatalf("Run() error = %v, want broken candidate error", err)
@@ -3330,8 +3337,7 @@ func TestHelpAndVersionDoNotDiscoverTargets(t *testing.T) {
 
 func runFromDirectory(t *testing.T, directory string, args []string) error {
 	t.Helper()
-	t.Setenv("HOME", directory)
-	t.Setenv("USERPROFILE", directory)
+	setHome(t, directory)
 	previousDirectory, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

@@ -423,7 +423,7 @@ resource "example" "one" {
 
 func TestCommentIgnorePlanAndApplyPreserveIgnoredFile(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := []byte(`# tfstylus-ignore-file: order_resource
 resource "example" "one" {
@@ -454,7 +454,7 @@ resource "example" "one" {
 
 func TestCommentIgnoreFileDirectiveSuppressesFileRename(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "local.tf")
 	source := []byte(`# tfstylus-ignore-file: rename_locals_file
 locals {
@@ -477,7 +477,7 @@ locals {
 
 func TestCommentIgnoreFileDirectiveSuppressesRenameTerraformFile(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "backend.tf")
 	source := []byte(`# tfstylus-ignore-file: rename_terraform_file
 terraform {
@@ -500,7 +500,7 @@ terraform {
 
 func TestCommentIgnoreBlockDirectiveDoesNotSuppressFileRename(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "local.tf")
 	source := []byte(`# tfstylus-ignore: rename_locals_file
 locals {

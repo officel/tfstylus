@@ -76,7 +76,7 @@ func TestInitCreatesDisabledConfig(t *testing.T) {
 
 func TestInitDoesNotSearchParentsOrHome(t *testing.T) {
 	parent := t.TempDir()
-	t.Setenv("HOME", parent)
+	setHome(t, parent)
 	writeConfig(t, filepath.Join(parent, ".tfstylus.hcl"), "invalid parent config\n")
 	child := filepath.Join(parent, "child")
 	if err := os.Mkdir(child, 0o700); err != nil {
@@ -113,9 +113,7 @@ func TestInitExistingConfig(t *testing.T) {
 					if kind == "symlink" {
 						writeConfig(t, target, original)
 					}
-					if err := os.Symlink(target, path); err != nil {
-						t.Fatal(err)
-					}
+					symlink(t, target, path)
 				}
 				before, err := os.Lstat(path)
 				if err != nil {

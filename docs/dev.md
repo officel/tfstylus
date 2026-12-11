@@ -15,6 +15,15 @@ go build -o tfstylus ./cmd/tfstylus
 go test ./...
 ```
 
+CI のテストは Ubuntu と Windows で実行し、vet と build は Ubuntu で実行します。
+テスト用ホームは `HOME` と `USERPROFILE` を同じ一時ディレクトリに設定します。
+Windows では Unix の権限ビット検証と chmod による読み取り禁止の検証だけを省略し、
+シンボリックリンク作成の権限がない場合は該当テストをスキップします。
+`testdata/` 以下は `.gitattributes` で LF に固定します。
+plan / apply の diff・変更報告・診断の表示パスは OS にかかわらず `/` 区切りです。
+OS が返すファイル操作エラーのパスはネイティブ表記のままです。
+ファイル操作には OS ネイティブのパスを使います。
+
 ## Docker / pre-commit
 
 Docker デーモンと BuildKit が必要です。リポジトリルートでビルドします。push は不要です。
