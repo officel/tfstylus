@@ -17,7 +17,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -29,9 +28,21 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Create Homebrew tap token
+        id: tap-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.TAP_PUBLISHER_CLIENT_ID }}
+          private-key: ${{ secrets.TAP_PUBLISHER_PRIVATE_KEY }}
+          owner: officel
+          repositories: homebrew-tap
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7.3.0
         with:
           version: "~> v2"
           args: release --clean
         env:
-          GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_PUBLISH_TOKEN: ${{ steps.tap-token.outputs.token }}

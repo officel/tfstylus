@@ -68,11 +68,13 @@ homebrew_casks:
       name: homebrew-tap
       branch: "update-tfstylus-{{ .Tag }}"
       # 公開時に専用トークンを設定する。
-      token: "{{ .Env.GITHUB_TOKEN }}"
+      token: "{{ .Env.TAP_PUBLISH_TOKEN }}"
       pull_request:
         enabled: true
         base:
           branch: main
+    commit_author:
+      use_github_app_token: true
 
     directory: Casks
     homepage: https://github.com/officel/tfstylus
