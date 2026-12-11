@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -117,18 +118,23 @@ func TestTargetFilesErrors(t *testing.T) {
 				case "missing":
 					directory = filepath.Join(root, "missing")
 				case "file":
-					directory = filepath.Join(root, "main.tf")
+					// Exercise quoted-path escaping on Unix as well as Windows.
+					directory = filepath.Join(root, `nested\main.tf`)
 					writeConfig(t, directory, "")
 				case "broken link":
 					writeConfig(t, filepath.Join(root, "a.tf"), "")
 					symlink(t, "missing", filepath.Join(root, "broken.tf"))
 				}
 				got, err := discoverTargetFiles(directory, recursive)
-				if err == nil || got != nil || !strings.Contains(err.Error(), directory) {
+				if err == nil || got != nil {
 					t.Fatalf("discoverTargetFiles() = %#v, %v, want no partial results and path error", got, err)
 				}
-				if kind != "file" && !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("error = %v, want os.ErrNotExist", err)
+				if kind == "file" {
+					if want := fmt.Sprintf("target %q is not a directory", directory); err.Error() != want {
+						t.Fatalf("error = %q, want %q", err, want)
+					}
+				} else if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), directory) {
+					t.Fatalf("error = %v, want os.ErrNotExist with path %q", err, directory)
 				}
 			})
 		}
@@ -223,7 +229,11 @@ func TestTargetFilesReadOnly(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			state := fileState{mode: info.Mode(), modified: info.ModTime()}
+			state := fileState{mode: info.Mode()}
+			// Windows may defer directory timestamp updates from fixture creation.
+			if runtime.GOOS != "windows" || !info.IsDir() {
+				state.modified = info.ModTime()
+			}
 			if info.Mode().IsRegular() {
 				// #nosec G122 -- Snapshot only this test's private t.TempDir tree, without concurrent writers.
 				source, err := os.ReadFile(path)
