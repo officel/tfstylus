@@ -34,12 +34,15 @@ func runInit(opts options, output io.Writer) error {
 
 	// #nosec G304 G302 -- The CLI-selected path receives a non-secret rules template; O_EXCL prevents overwriting existing files.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, os.ErrExist) {
+	if err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			// Windows reports an existing directory as EISDIR rather than ErrExist.
+			if _, inspectErr := os.Lstat(path); inspectErr != nil {
+				return fmt.Errorf("create config %q: %w", path, err)
+			}
+		}
 		_, err = fmt.Fprintf(output, "Configuration already exists: %s\n", path)
 		return err
-	}
-	if err != nil {
-		return fmt.Errorf("create config %q: %w", path, err)
 	}
 	written, writeErr := file.WriteString(initConfigTemplate)
 	if writeErr == nil && written != len(initConfigTemplate) {

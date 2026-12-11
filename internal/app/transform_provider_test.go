@@ -145,7 +145,7 @@ func TestOrderProviderDisabledByConfig(t *testing.T) {
 
 func TestOrderProviderCLI(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	filename := filepath.Join(directory, "main.tf")
 	source := []byte("provider \"example\" {\n  region = \"west\"\n  endpoint = \"https://example.invalid\"\n  alias = \"secondary\"\n}\n")
 	want := []byte("provider \"example\" {\n  endpoint = \"https://example.invalid\"\n  alias = \"secondary\"\n  region = \"west\"\n}\n")

@@ -108,8 +108,7 @@ func TestDiscoverConfig(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("HOME", filepath.Join(root, "home"))
-			t.Setenv("USERPROFILE", filepath.Join(root, "home"))
+			setHome(t, filepath.Join(root, "home"))
 			startDir := test.setup(t, root)
 
 			gotPath, err := discoverConfig(startDir)
@@ -146,14 +145,11 @@ func TestDiscoverConfig(t *testing.T) {
 
 func TestDiscoverConfigFollowsSymlink(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", directory)
-	t.Setenv("USERPROFILE", directory)
+	setHome(t, directory)
 	target := filepath.Join(directory, "target.hcl")
 	configPath := filepath.Join(directory, ".tfstylus.hcl")
 	writeConfig(t, target, "")
-	if err := os.Symlink(target, configPath); err != nil {
-		t.Fatal(err)
-	}
+	symlink(t, target, configPath)
 
 	gotPath, err := discoverConfig(directory)
 	if err != nil {
@@ -169,8 +165,7 @@ func TestDiscoverConfigFollowsSymlink(t *testing.T) {
 
 func TestDiscoveredConfigRuleToggleMatchesExplicitConfig(t *testing.T) {
 	directory := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("USERPROFILE", t.TempDir())
+	setHome(t, t.TempDir())
 	configPath := filepath.Join(directory, ".tfstylus.hcl")
 	writeConfig(t, configPath, "order_required_version = false")
 

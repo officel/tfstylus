@@ -42,7 +42,7 @@ func applyTargets(targets []targetDirectory, configs []Config, root string, show
 
 	for index := range reports {
 		if len(reports[index].diagnostics) > 0 {
-			return withExitCode(2, fmt.Errorf("%s: %s", reports[index].filename, reports[index].diagnostics[0].Reason))
+			return withExitCode(2, fmt.Errorf("%s: %s", filepath.ToSlash(reports[index].filename), reports[index].diagnostics[0].Reason))
 		}
 		if len(reports[index].changes) == 0 && reports[index].renameTo == "" {
 			continue

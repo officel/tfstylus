@@ -30,8 +30,8 @@ func TestParseHCLSourceReportsLocation(t *testing.T) {
 		if diagnostic.Subject == nil {
 			t.Fatal("parseHCLSource() error diagnostic has no subject range")
 		}
-		if diagnostic.Subject.Filename != filename {
-			t.Errorf("diagnostic filename = %q, want %q", diagnostic.Subject.Filename, filename)
+		if want := filepath.ToSlash(filename); diagnostic.Subject.Filename != want {
+			t.Errorf("diagnostic filename = %q, want %q", diagnostic.Subject.Filename, want)
 		}
 		if diagnostic.Subject.Start.Line < 1 || diagnostic.Subject.Start.Column < 1 {
 			t.Errorf("diagnostic position = %d:%d, want a 1-based position", diagnostic.Subject.Start.Line, diagnostic.Subject.Start.Column)
@@ -71,8 +71,8 @@ func TestParseJSONSourceReportsLocation(t *testing.T) {
 	if diagnostics[0].Subject == nil {
 		t.Fatal("parseJSONSource() error diagnostic has no subject range")
 	}
-	if diagnostics[0].Subject.Filename != filename {
-		t.Errorf("diagnostic filename = %q, want %q", diagnostics[0].Subject.Filename, filename)
+	if want := filepath.ToSlash(filename); diagnostics[0].Subject.Filename != want {
+		t.Errorf("diagnostic filename = %q, want %q", diagnostics[0].Subject.Filename, want)
 	}
 	if diagnostics[0].Subject.Start.Line < 1 || diagnostics[0].Subject.Start.Column < 1 {
 		t.Errorf("diagnostic position = %d:%d, want a 1-based position", diagnostics[0].Subject.Start.Line, diagnostics[0].Subject.Start.Column)

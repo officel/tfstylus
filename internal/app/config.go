@@ -132,6 +132,7 @@ func loadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
 
+	path = filepath.ToSlash(path)
 	file, diagnostics := hclsyntax.ParseConfig(source, path, hcl.Pos{Line: 1, Column: 1})
 	if diagnostics.HasErrors() {
 		return Config{}, fmt.Errorf("parse config %q: %s", path, diagnostics.Error())

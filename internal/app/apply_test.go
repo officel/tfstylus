@@ -5,12 +5,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestPlanAndApplyCloudWithBlankLines(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	directory := t.TempDir()
 	source, err := os.ReadFile(filepath.Join("..", "..", "testdata", "backend-order", "cloud-blank-lines.input.tf"))
 	if err != nil {
@@ -61,7 +62,7 @@ func TestApplyCommandDiff(t *testing.T) {
 	for _, flags := range [][]string{{"-d", "-r"}, {"--diff", "--recursive"}, {"--diff", "--recursive=false"}} {
 		for _, filename := range []string{"main.tf", "versions.tf", "local.tf"} {
 			t.Run(strings.Join(flags, " ")+"/"+filename, func(t *testing.T) {
-				t.Setenv("HOME", t.TempDir())
+				setHome(t, t.TempDir())
 				directory := t.TempDir()
 				child := filepath.Join(directory, "child")
 				if err := os.Mkdir(child, 0o700); err != nil {
@@ -172,7 +173,7 @@ func TestApplyCommandDiffPreflight(t *testing.T) {
 }
 
 func TestApplyCommandDiffOutputFailure(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 	directory := t.TempDir()
 	filename := filepath.Join(directory, "main.tf")
 	source := "terraform {\n  backend \"local\" {}\n  required_version = \">= 1.0\"\n}\n"
@@ -357,9 +358,7 @@ func TestApplyCommandRejectsSymlinkTargets(t *testing.T) {
 	source := "terraform {\n  backend \"local\" {}\n  required_version = \">= 1.0\"\n}\n"
 	writeConfig(t, target, source)
 	link := filepath.Join(directory, "linked.tf")
-	if err := os.Symlink(target, link); err != nil {
-		t.Skipf("symlinks are unavailable: %v", err)
-	}
+	symlink(t, target, link)
 
 	err := Run([]string{"apply", "--chdir", directory}, &bytes.Buffer{})
 	var exitError interface{ ExitCode() int }
@@ -375,6 +374,9 @@ func TestApplyCommandRejectsSymlinkTargets(t *testing.T) {
 }
 
 func TestApplyCommandPreservesPermissionMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits are not available on Windows")
+	}
 	directory := t.TempDir()
 	filename := filepath.Join(directory, "main.tf")
 	source := "terraform {\n  backend \"local\" {}\n  required_version = \">= 1.0\"\n}\n"
