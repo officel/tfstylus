@@ -34,7 +34,7 @@ func defaultApplyFileOperations() applyFileOperations {
 	}
 }
 
-func applyTargets(targets []targetDirectory, configs []Config, root string, showDiff bool, output io.Writer) error {
+func applyTargets(targets []targetDirectory, configs []Config, root string, showDiff bool, output io.Writer, outColor colorizer) error {
 	reports, failures := preparePlanReports(targets, configs)
 	if err := errors.Join(failures...); err != nil {
 		return withExitCode(2, err)
@@ -77,7 +77,7 @@ func applyTargets(targets []targetDirectory, configs []Config, root string, show
 			if len(report.changes) == 0 && report.renameTo == "" {
 				continue
 			}
-			if err := writeReportDiff(report, root, output); err != nil {
+			if err := writeReportDiff(report, root, output, outColor); err != nil {
 				return withExitCode(2, fmt.Errorf("write apply diff: %w", err))
 			}
 		}
