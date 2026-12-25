@@ -353,6 +353,55 @@ func TestHelpAndVersionCommand(t *testing.T) {
 	}
 }
 
+func TestSubcommandHelp(t *testing.T) {
+	for _, command := range []string{"init", "plan", "apply", "version"} {
+		want, ok := subcommandUsages[command]
+		if !ok {
+			t.Fatalf("missing subcommand usage for %s", command)
+		}
+		for _, args := range [][]string{
+			{command, "--help"},
+			{command, "-h"},
+			{"--help", command},
+			{"-h", command},
+		} {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				var output bytes.Buffer
+				if err := Run(args, &output); err != nil {
+					t.Fatalf("Run(%v) error = %v, want nil", args, err)
+				}
+				if got := output.String(); got != want+"\n" {
+					t.Errorf("Run(%v) output = %q, want %q", args, got, want+"\n")
+				}
+			})
+		}
+	}
+}
+
+func TestHelpPriorityOverErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "plan with diff and help", args: []string{"plan", "--diff", "--help"}, want: subcommandUsages["plan"] + "\n"},
+		{name: "unknown command with help", args: []string{"unknown", "--help"}, want: usage + "\n"},
+		{name: "unknown flag with help", args: []string{"--unknown", "--help"}, want: usage + "\n"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			if err := Run(test.args, &output); err != nil {
+				t.Fatalf("Run(%v) error = %v, want nil", test.args, err)
+			}
+			if got := output.String(); got != test.want {
+				t.Errorf("Run(%v) output = %q, want %q", test.args, got, test.want)
+			}
+		})
+	}
+}
+
 func TestRemovedVersionOptions(t *testing.T) {
 	for _, flag := range []string{"--version"} {
 		var output bytes.Buffer

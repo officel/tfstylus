@@ -10,6 +10,13 @@ import (
 
 const usage = "Usage: tfstylus <command> [flags]\n\nCommands:\n  init               Create a configuration with all rules disabled\n  plan               Show planned changes and a unified diff without modifying files\n  apply              Apply style fixes\n  version            Show version\n\nFlags:\n  -c, --config PATH  Configuration file path (init: output path)\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively (plan/apply)\n  -d, --diff         Show a unified diff after applying changes (apply only)\n  -v, --verbose...  Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help"
 
+var subcommandUsages = map[string]string{
+	"init":    "Usage: tfstylus init [flags]\n\nCreate a configuration with all rules disabled.\n\nFlags:\n  -c, --config PATH  Output configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"plan":    "Usage: tfstylus plan [flags]\n\nShow planned changes and a unified diff without modifying files.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"apply":   "Usage: tfstylus apply [flags]\n\nApply style fixes.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  -d, --diff         Show a unified diff after applying changes\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"version": "Usage: tfstylus version [flags]\n\nShow version.\n\nFlags:\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+}
+
 type options struct {
 	verbosity  int
 	command    string
@@ -17,6 +24,7 @@ type options struct {
 	directory  string
 	recursive  bool
 	diff       bool
+	help       bool
 }
 
 type logFunc func(level int, label, format string, values ...any)
@@ -41,7 +49,7 @@ func RunWithWriters(args []string, output, diagnostics io.Writer, version string
 			_, _ = fmt.Fprintf(diagnostics, "[%s] %s\n", label, fmt.Sprintf(format, values...))
 		}
 	}
-	if opts.command != "" && opts.command != "-h" && opts.command != "--help" {
+	if opts.command != "" && !opts.help {
 		log(1, "INFO", "starting %s", opts.command)
 		defer func() {
 			status := "completed"
@@ -52,11 +60,17 @@ func RunWithWriters(args []string, output, diagnostics io.Writer, version string
 		}()
 	}
 
+	if opts.help {
+		text := usage
+		if commandUsage, ok := subcommandUsages[opts.command]; ok {
+			text = commandUsage
+		}
+		_, err = fmt.Fprintln(output, text)
+		return err
+	}
+
 	if opts.command != "" {
 		switch opts.command {
-		case "--help", "-h":
-			_, err = fmt.Fprintln(output, usage)
-			return err
 		case "version":
 			_, err = fmt.Fprintln(output, "Version:", version)
 			return err
@@ -146,20 +160,31 @@ func runPlanOrApply(opts options, output io.Writer, log logFunc) error {
 func parseArgs(args []string) (options, error) {
 	opts := options{directory: "."}
 	chdirSet := false
+	var parseErr error
+	recordErr := func(err error) {
+		if parseErr == nil {
+			parseErr = err
+		}
+	}
 	for index := 0; index < len(args); index++ {
 		argument := args[index]
 		flag, value, hasValue := strings.Cut(argument, "=")
 		switch flag {
+		case "-h", "--help":
+			opts.help = true
 		case "-c", "--config", "--chdir":
 			if flag == "--chdir" && chdirSet {
-				return options{}, errors.New("chdir may only be specified once")
+				recordErr(errors.New("chdir may only be specified once"))
+				continue
 			}
 			if flag != "--chdir" && opts.configPath != "" {
-				return options{}, errors.New("config may only be specified once")
+				recordErr(errors.New("config may only be specified once"))
+				continue
 			}
 			value, consumed, err := parseOptionValue(argument, args[index+1:])
 			if err != nil {
-				return options{}, err
+				recordErr(err)
+				continue
 			}
 			index += consumed
 			if flag == "--chdir" {
@@ -172,20 +197,23 @@ func parseArgs(args []string) (options, error) {
 			if hasValue {
 				recursive, err := strconv.ParseBool(value)
 				if err != nil {
-					return options{}, fmt.Errorf("invalid value for %s: %q", flag, value)
+					recordErr(fmt.Errorf("invalid value for %s: %q", flag, value))
+					continue
 				}
 				opts.recursive = recursive
 			}
 		case "-v", "--verbose":
 			if hasValue {
-				return options{}, fmt.Errorf("%s does not accept a value", flag)
+				recordErr(fmt.Errorf("%s does not accept a value", flag))
+				continue
 			}
 			if opts.verbosity < 3 {
 				opts.verbosity++
 			}
 		case "-d", "--diff":
 			if hasValue {
-				return options{}, fmt.Errorf("%s does not accept a value", flag)
+				recordErr(fmt.Errorf("%s does not accept a value", flag))
+				continue
 			}
 			opts.diff = true
 		default:
@@ -196,14 +224,22 @@ func parseArgs(args []string) (options, error) {
 				}
 				continue
 			}
-			if strings.HasPrefix(argument, "-") && argument != "--help" && argument != "-h" {
-				return options{}, fmt.Errorf("unknown option: %s", argument)
+			if strings.HasPrefix(argument, "-") {
+				recordErr(fmt.Errorf("unknown option: %s", argument))
+				continue
 			}
 			if opts.command != "" {
-				return options{}, fmt.Errorf("unexpected argument: %s", argument)
+				recordErr(fmt.Errorf("unexpected argument: %s", argument))
+				continue
 			}
 			opts.command = argument
 		}
+	}
+	if opts.help {
+		return opts, nil
+	}
+	if parseErr != nil {
+		return options{}, parseErr
 	}
 	if opts.diff && opts.command != "apply" {
 		return options{}, errors.New("--diff is only supported by the apply command")
