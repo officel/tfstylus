@@ -115,6 +115,7 @@ Flags:
   --chdir DIR        Set the target directory (default: current directory)
   -r, --recursive    Search directories recursively (plan/apply)
   -d, --diff         Show a unified diff after applying changes (apply only)
+  --no-color         Disable color output
   -v, --verbose...  Use verbose output (-v: info, -vv: debug, -vvv: trace)
   -h, --help         Show this help
 

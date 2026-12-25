@@ -47,7 +47,7 @@ type planReport struct {
 	renameReason string
 }
 
-func runPlan(targets []targetDirectory, configs []Config, root string, output io.Writer) error {
+func runPlan(targets []targetDirectory, configs []Config, root string, output io.Writer, outColor colorizer) error {
 	reports, failures := preparePlanReports(targets, configs)
 	hasChanges := false
 
@@ -60,26 +60,27 @@ func runPlan(targets []targetDirectory, configs []Config, root string, output io
 	for _, report := range reports {
 		name := displayPath(root, report.filename)
 		if report.renameTo != "" {
-			if _, err := fmt.Fprintf(output, "%s: rename to %s [%s] %s\n", name, displayPath(root, report.renameTo), report.renameRule, report.renameReason); err != nil {
+			if _, err := fmt.Fprintln(output, outColor.planRename(name, displayPath(root, report.renameTo), report.renameRule, report.renameReason)); err != nil {
 				return withExitCode(2, fmt.Errorf("write plan output: %w", err))
 			}
 		}
 		for _, change := range report.changes {
-			if _, err := fmt.Fprintf(output, "%s:%d:%d: %s: %s\n", name, change.Subject.Start.Line, change.Subject.Start.Column, change.Rule, change.Reason); err != nil {
+			if _, err := fmt.Fprintln(output, outColor.planChange(name, change.Subject.Start.Line, change.Subject.Start.Column, change.Rule, change.Reason)); err != nil {
 				return withExitCode(2, fmt.Errorf("write plan output: %w", err))
 			}
 		}
 		for _, diagnostic := range report.diagnostics {
 			if diagnostic.Subject.Start.Line > 0 {
-				if _, err := fmt.Fprintf(output, "%s:%d:%d: warning: skipped: %s\n", name, diagnostic.Subject.Start.Line, diagnostic.Subject.Start.Column, diagnostic.Reason); err != nil {
+				location := fmt.Sprintf("%s:%d:%d", name, diagnostic.Subject.Start.Line, diagnostic.Subject.Start.Column)
+				if _, err := fmt.Fprintln(output, outColor.planWarning(location, diagnostic.Reason)); err != nil {
 					return withExitCode(2, fmt.Errorf("write plan output: %w", err))
 				}
-			} else if _, err := fmt.Fprintf(output, "%s: warning: skipped: %s\n", name, diagnostic.Reason); err != nil {
+			} else if _, err := fmt.Fprintln(output, outColor.planWarning(name, diagnostic.Reason)); err != nil {
 				return withExitCode(2, fmt.Errorf("write plan output: %w", err))
 			}
 		}
 		if len(report.changes) > 0 || report.renameTo != "" {
-			if err := writeReportDiff(report, root, output); err != nil {
+			if err := writeReportDiff(report, root, output, outColor); err != nil {
 				return withExitCode(2, fmt.Errorf("write plan diff: %w", err))
 			}
 		}
@@ -97,7 +98,7 @@ func runPlan(targets []targetDirectory, configs []Config, root string, output io
 	return nil
 }
 
-func writeReportDiff(report planReport, root string, output io.Writer) error {
+func writeReportDiff(report planReport, root string, output io.Writer, outColor colorizer) error {
 	name := displayPath(root, report.filename)
 	toName := name
 	if report.renameTo != "" {
@@ -106,8 +107,16 @@ func writeReportDiff(report planReport, root string, output io.Writer) error {
 		if !bytes.Equal(report.source, report.candidate) {
 			similarity = int(difflib.NewMatcher(difflib.SplitLines(string(report.source)), difflib.SplitLines(string(report.candidate))).Ratio() * 100)
 		}
-		if _, err := fmt.Fprintf(output, "diff --git a/%s b/%s\nsimilarity index %d%%\nrename from %s\nrename to %s\n", name, toName, similarity, name, toName); err != nil {
-			return err
+		headers := []string{
+			fmt.Sprintf("diff --git a/%s b/%s", name, toName),
+			fmt.Sprintf("similarity index %d%%", similarity),
+			fmt.Sprintf("rename from %s", name),
+			fmt.Sprintf("rename to %s", toName),
+		}
+		for _, header := range headers {
+			if _, err := fmt.Fprintln(output, outColor.diffHeader(header)); err != nil {
+				return err
+			}
 		}
 	}
 	unified, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
@@ -120,7 +129,7 @@ func writeReportDiff(report planReport, root string, output io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("generate diff for %q: %w", report.filename, err)
 	}
-	_, err = io.WriteString(output, unified)
+	_, err = io.WriteString(output, outColor.diff(unified))
 	return err
 }
 

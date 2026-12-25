@@ -8,13 +8,13 @@ import (
 	"strings"
 )
 
-const usage = "Usage: tfstylus <command> [flags]\n\nCommands:\n  init               Create a configuration with all rules disabled\n  plan               Show planned changes and a unified diff without modifying files\n  apply              Apply style fixes\n  version            Show version\n\nFlags:\n  -c, --config PATH  Configuration file path (init: output path)\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively (plan/apply)\n  -d, --diff         Show a unified diff after applying changes (apply only)\n  -v, --verbose...  Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help"
+const usage = "Usage: tfstylus <command> [flags]\n\nCommands:\n  init               Create a configuration with all rules disabled\n  plan               Show planned changes and a unified diff without modifying files\n  apply              Apply style fixes\n  version            Show version\n\nFlags:\n  -c, --config PATH  Configuration file path (init: output path)\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively (plan/apply)\n  -d, --diff         Show a unified diff after applying changes (apply only)\n  --no-color         Disable color output\n  -v, --verbose...  Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help"
 
 var subcommandUsages = map[string]string{
-	"init":    "Usage: tfstylus init [flags]\n\nCreate a configuration with all rules disabled.\n\nFlags:\n  -c, --config PATH  Output configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
-	"plan":    "Usage: tfstylus plan [flags]\n\nShow planned changes and a unified diff without modifying files.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
-	"apply":   "Usage: tfstylus apply [flags]\n\nApply style fixes.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  -d, --diff         Show a unified diff after applying changes\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
-	"version": "Usage: tfstylus version [flags]\n\nShow version.\n\nFlags:\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"init":    "Usage: tfstylus init [flags]\n\nCreate a configuration with all rules disabled.\n\nFlags:\n  -c, --config PATH  Output configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  --no-color         Disable color output\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"plan":    "Usage: tfstylus plan [flags]\n\nShow planned changes and a unified diff without modifying files.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  --no-color         Disable color output\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"apply":   "Usage: tfstylus apply [flags]\n\nApply style fixes.\n\nFlags:\n  -c, --config PATH  Configuration file path\n  --chdir DIR        Set the target directory (default: current directory)\n  -r, --recursive    Search directories recursively\n  -d, --diff         Show a unified diff after applying changes\n  --no-color         Disable color output\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
+	"version": "Usage: tfstylus version [flags]\n\nShow version.\n\nFlags:\n  --no-color         Disable color output\n  -v, --verbose...   Use verbose output (-v: info, -vv: debug, -vvv: trace)\n  -h, --help         Show this help",
 }
 
 type options struct {
@@ -24,6 +24,7 @@ type options struct {
 	directory  string
 	recursive  bool
 	diff       bool
+	noColor    bool
 	help       bool
 }
 
@@ -44,9 +45,11 @@ func RunWithWriters(args []string, output, diagnostics io.Writer, version string
 		return err
 	}
 
+	diagColor := newColorizer(diagnostics, opts.noColor)
+	outColor := newColorizer(output, opts.noColor)
 	log := func(level int, label, format string, values ...any) {
 		if opts.verbosity >= level {
-			_, _ = fmt.Fprintf(diagnostics, "[%s] %s\n", label, fmt.Sprintf(format, values...))
+			_, _ = fmt.Fprintln(diagnostics, diagColor.logLine(label, fmt.Sprintf(format, values...)))
 		}
 	}
 	if opts.command != "" && !opts.help {
@@ -80,7 +83,7 @@ func RunWithWriters(args []string, output, diagnostics io.Writer, version string
 			}
 			return nil
 		case "plan", "apply":
-			return runPlanOrApply(opts, output, log)
+			return runPlanOrApply(opts, output, outColor, log)
 		default:
 			return fmt.Errorf("unknown command: %s", opts.command)
 		}
@@ -90,7 +93,7 @@ func RunWithWriters(args []string, output, diagnostics io.Writer, version string
 	return err
 }
 
-func runPlanOrApply(opts options, output io.Writer, log logFunc) error {
+func runPlanOrApply(opts options, output io.Writer, outColor colorizer, log logFunc) error {
 	log(3, "TRACE", "discovering targets in %q (recursive=%t)", opts.directory, opts.recursive)
 	targets, err := discoverTargetFiles(opts.directory, opts.recursive)
 	if err != nil {
@@ -152,9 +155,9 @@ func runPlanOrApply(opts options, output io.Writer, log logFunc) error {
 	}
 	log(3, "TRACE", "preparing and validating %s candidates", opts.command)
 	if opts.command == "plan" {
-		return runPlan(targets, configs, opts.directory, output)
+		return runPlan(targets, configs, opts.directory, output, outColor)
 	}
-	return applyTargets(targets, configs, opts.directory, opts.diff, output)
+	return applyTargets(targets, configs, opts.directory, opts.diff, output, outColor)
 }
 
 func parseArgs(args []string) (options, error) {
@@ -216,6 +219,12 @@ func parseArgs(args []string) (options, error) {
 				continue
 			}
 			opts.diff = true
+		case "--no-color":
+			if hasValue {
+				recordErr(fmt.Errorf("%s does not accept a value", flag))
+				continue
+			}
+			opts.noColor = true
 		default:
 			if strings.HasPrefix(argument, "-v") && strings.TrimLeft(argument[1:], "v") == "" {
 				opts.verbosity += len(argument) - 1
