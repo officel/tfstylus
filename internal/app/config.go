@@ -40,11 +40,7 @@ type Config struct {
 	ReplaceRequiredVersion  string
 }
 
-func configInDirectory(directory string) (string, bool, error) {
-	candidates := []string{
-		filepath.Join(directory, ".tfstylus.hcl"),
-		filepath.Join(directory, ".config", ".tfstylus.hcl"),
-	}
+func firstExistingConfig(candidates []string) (string, bool, error) {
 	for _, candidate := range candidates {
 		info, err := os.Stat(candidate)
 		if err != nil {
@@ -59,6 +55,37 @@ func configInDirectory(directory string) (string, bool, error) {
 		return candidate, true, nil
 	}
 	return "", false, nil
+}
+
+func configInDirectory(directory string) (string, bool, error) {
+	return firstExistingConfig([]string{
+		filepath.Join(directory, ".tfstylus.hcl"),
+		filepath.Join(directory, ".config", ".tfstylus.hcl"),
+	})
+}
+
+func resolveXDGConfigHome(homeDirectory string) string {
+	if xdgConfigHome := os.Getenv("XDG_CONFIG_HOME"); xdgConfigHome != "" && filepath.IsAbs(xdgConfigHome) {
+		return xdgConfigHome
+	}
+	return filepath.Join(homeDirectory, ".config")
+}
+
+func discoverUserConfig(homeDirectory, rootDirectory string) (string, error) {
+	xdgConfigPath := filepath.Join(resolveXDGConfigHome(homeDirectory), "tfstylus", ".tfstylus.hcl")
+	candidates := []string{xdgConfigPath}
+	if homeDirectory != rootDirectory {
+		candidates = []string{
+			filepath.Join(homeDirectory, ".tfstylus.hcl"),
+			xdgConfigPath,
+			filepath.Join(homeDirectory, ".config", ".tfstylus.hcl"),
+		}
+	}
+	configPath, found, err := firstExistingConfig(candidates)
+	if err != nil || !found {
+		return "", err
+	}
+	return configPath, nil
 }
 
 func discoverConfig(startDir string) (string, error) {
@@ -86,17 +113,7 @@ func discoverConfig(startDir string) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("resolve user home directory %q: %w", homeDirectory, err)
 			}
-			if homeDirectory == directory {
-				return "", nil
-			}
-			configPath, found, err = configInDirectory(homeDirectory)
-			if err != nil {
-				return "", err
-			}
-			if found {
-				return configPath, nil
-			}
-			return "", nil
+			return discoverUserConfig(homeDirectory, directory)
 		}
 		directory = parent
 	}

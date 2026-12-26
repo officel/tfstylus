@@ -84,6 +84,76 @@ func TestDiscoverConfig(t *testing.T) {
 			wantPath: filepath.Join("home", ".tfstylus.hcl"),
 		},
 		{
+			name: "searches XDG_CONFIG_HOME after filesystem root",
+			setup: func(t *testing.T, root string) string {
+				workingDirectory := filepath.Join(root, "working", "nested")
+				if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				xdgDir := filepath.Join(root, "xdg")
+				t.Setenv("XDG_CONFIG_HOME", xdgDir)
+				writeConfig(t, filepath.Join(xdgDir, "tfstylus", ".tfstylus.hcl"), "")
+				return workingDirectory
+			},
+			wantPath: filepath.Join("xdg", "tfstylus", ".tfstylus.hcl"),
+		},
+		{
+			name: "home dotfile takes priority over XDG_CONFIG_HOME",
+			setup: func(t *testing.T, root string) string {
+				workingDirectory := filepath.Join(root, "working", "nested")
+				if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				xdgDir := filepath.Join(root, "xdg")
+				t.Setenv("XDG_CONFIG_HOME", xdgDir)
+				writeConfig(t, filepath.Join(root, "home", ".tfstylus.hcl"), "")
+				writeConfig(t, filepath.Join(xdgDir, "tfstylus", ".tfstylus.hcl"), "invalid {")
+				return workingDirectory
+			},
+			wantPath: filepath.Join("home", ".tfstylus.hcl"),
+		},
+		{
+			name: "XDG_CONFIG_HOME takes priority over home .config dotfile",
+			setup: func(t *testing.T, root string) string {
+				workingDirectory := filepath.Join(root, "working", "nested")
+				if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				xdgDir := filepath.Join(root, "xdg")
+				t.Setenv("XDG_CONFIG_HOME", xdgDir)
+				writeConfig(t, filepath.Join(xdgDir, "tfstylus", ".tfstylus.hcl"), "")
+				writeConfig(t, filepath.Join(root, "home", ".config", ".tfstylus.hcl"), "invalid {")
+				return workingDirectory
+			},
+			wantPath: filepath.Join("xdg", "tfstylus", ".tfstylus.hcl"),
+		},
+		{
+			name: "empty XDG_CONFIG_HOME falls back to home .config/tfstylus",
+			setup: func(t *testing.T, root string) string {
+				workingDirectory := filepath.Join(root, "working", "nested")
+				if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				writeConfig(t, filepath.Join(root, "home", ".config", "tfstylus", ".tfstylus.hcl"), "")
+				writeConfig(t, filepath.Join(root, "home", ".config", ".tfstylus.hcl"), "invalid {")
+				return workingDirectory
+			},
+			wantPath: filepath.Join("home", ".config", "tfstylus", ".tfstylus.hcl"),
+		},
+		{
+			name: "relative XDG_CONFIG_HOME is ignored and falls back to home .config/tfstylus",
+			setup: func(t *testing.T, root string) string {
+				workingDirectory := filepath.Join(root, "working", "nested")
+				if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("XDG_CONFIG_HOME", filepath.Join("relative", "xdg"))
+				writeConfig(t, filepath.Join(root, "home", ".config", "tfstylus", ".tfstylus.hcl"), "")
+				return workingDirectory
+			},
+			wantPath: filepath.Join("home", ".config", "tfstylus", ".tfstylus.hcl"),
+		},
+		{
 			name: "directory candidate is an error",
 			setup: func(t *testing.T, root string) string {
 				if err := os.Mkdir(filepath.Join(root, ".tfstylus.hcl"), 0o700); err != nil {
