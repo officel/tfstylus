@@ -16,6 +16,7 @@ func setHome(t *testing.T, directory string) {
 	t.Helper()
 	t.Setenv("HOME", directory)
 	t.Setenv("USERPROFILE", directory)
+	t.Setenv("XDG_CONFIG_HOME", "")
 }
 
 func symlink(t *testing.T, target, link string) {

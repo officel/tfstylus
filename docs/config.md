@@ -75,9 +75,10 @@ v0.1.17 リリースでは設定名を、処理の種類が先頭に来る `repl
    - `.config/.tfstylus.hcl`
 
 2. 親ディレクトリへ順にさかのぼり、各ディレクトリで同じ2つのパスを検索します。ルートディレクトリ `/` まで検索対象になります
-3. ルートディレクトリまで見つからなかった場合は、ユーザーホームディレクトリで次のファイルを順に検索します
+3. ルートディレクトリまで見つからなかった場合は、ユーザー設定として次のファイルを順に検索します
 
    - `~/.tfstylus.hcl`
+   - `$XDG_CONFIG_HOME/tfstylus/.tfstylus.hcl`（`$XDG_CONFIG_HOME` が未設定・空文字・相対パスの場合は `~/.config/tfstylus/.tfstylus.hcl`）
    - `~/.config/.tfstylus.hcl`
 
 > [!CAUTION]
@@ -92,7 +93,7 @@ v0.1.17 リリースでは設定名を、処理の種類が先頭に来る `repl
 5. `/home/user`
 6. `/home`
 7. `/`
-8. ホームディレクトリ（`/home/user` の場合は再検索）
+8. ユーザー設定（`~/.tfstylus.hcl` → `$XDG_CONFIG_HOME/tfstylus/.tfstylus.hcl` → `~/.config/.tfstylus.hcl`）
 
 > [!CAUTION]
 > 検索中にアクセス権限などのエラーが発生した場合や、候補のパスが通常のファイルではない場合は、検索を中止してエラーを報告します。
