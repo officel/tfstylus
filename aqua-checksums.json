@@ -1,33 +1,33 @@
 {
   "checksums": [
     {
-      "id": "github_release/github.com/hadolint/hadolint/v2.16.1/hadolint-linux-arm64",
-      "checksum": "1456DE767EFF1CDD566A4A2F73D600F98D9F7AF7E010212DE98B40A02E02802E",
+      "id": "github_release/github.com/hadolint/hadolint/v2.20.0/hadolint-linux-arm64",
+      "checksum": "9C0791D5C7321FCFDF12FF0371BBDA9AE21AF41E64ABD2B9FDA2A2CC43B421F6",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/hadolint/hadolint/v2.16.1/hadolint-linux-x86_64",
-      "checksum": "A61D39D96E6567F80066A978F37374116392EBAE7024F1E09130EB1C96402244",
+      "id": "github_release/github.com/hadolint/hadolint/v2.20.0/hadolint-linux-x86_64",
+      "checksum": "DD80566EF40C34262073B2A01CEF83E1D7C7AABAFCC389723CC8E2D8A1688C3A",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/hadolint/hadolint/v2.16.1/hadolint-macos-arm64",
-      "checksum": "9C04539BD0EB6306B07BB42431013DDC2099F3D3E2363449DF11709008D61712",
+      "id": "github_release/github.com/hadolint/hadolint/v2.20.0/hadolint-macos-arm64",
+      "checksum": "161C7C6509F0E8BCED9666AD24CE5974A82A70C2A3CCEBE4F391D0A6DAFFA1ED",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/hadolint/hadolint/v2.16.1/hadolint-macos-x86_64",
-      "checksum": "A92FE0BFEFE1D4AA5082C54AD051F1E9C8B5B21F0A9CFA475867EE1CD5882672",
+      "id": "github_release/github.com/hadolint/hadolint/v2.20.0/hadolint-macos-x86_64",
+      "checksum": "FC0DC8F97ECBC04FAE99EEE7F73139B0B5F1A1534C98F22F2048AFDA62633E9B",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/hadolint/hadolint/v2.16.1/hadolint-windows-x86_64.exe",
-      "checksum": "5A6143AFE4DEF7CAB2D0F7DEB1038171EE16095C2A020DF648FDB75D541301DA",
+      "id": "github_release/github.com/hadolint/hadolint/v2.20.0/hadolint-windows-x86_64.exe",
+      "checksum": "53ABAB1340C7613921C3A12D9FA1EF348C28E200E7986AC5E27CF370CEF4C4BB",
       "algorithm": "sha256"
     },
     {
-      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.596.0/registry.yaml",
-      "checksum": "6BA12426C6B8A03CDF60963E23BD6782DC660B68DDF4CCCC072B3F973D0DC4B3",
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.611.0/registry.yaml",
+      "checksum": "2E53C9F8E3B156E9EF20F8AA021CA19E7133E739F6907E919C0BE7CC3A8BDE0F",
       "algorithm": "sha256"
     }
   ]
